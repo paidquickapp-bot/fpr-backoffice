@@ -1,0 +1,27 @@
+# One-click setup on Render: New → Blueprint → pick this repo → Apply.
+services:
+  - type: web
+    name: fpr-backoffice
+    runtime: docker
+    plan: starter
+    region: ohio
+    healthCheckPath: /health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_EMAIL
+        value: william@wiwallace.com
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SETUP_CODE          # used once to choose your password on first login
+        generateValue: true
+      - key: EMAIL_FROM
+        value: William Wallace <offers@noniholdings.com>
+      - key: EMAIL_REPLY_TO
+        value: william@wiwallace.com
+      - key: RESEND_API_KEY      # add after noniholdings.com is verified in Resend
+        sync: false
