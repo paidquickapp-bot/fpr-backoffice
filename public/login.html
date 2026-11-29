@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Free Property Review</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="login-body">
+<main class="login-card">
+  <div class="brand"><span class="logo" aria-hidden="true">FPR</span><div><strong>Free Property Review</strong><span>Back office</span></div></div>
+  <h1>Sign in</h1>
+  <form id="loginForm">
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+    <div class="field" id="codeRow" hidden><label for="code">Setup code</label><input id="code" type="text" autocomplete="one-time-code"></div>
+    <div class="field" id="confirmRow" hidden><label for="password2">Confirm password</label><input id="password2" type="password" autocomplete="new-password"></div>
+    <p class="error" id="err" role="alert"></p>
+    <button class="btn btn-p" type="submit" id="go">Sign in</button>
+  </form>
+</main>
+<script src="/assets/login.js"></script>
+</body>
+</html>

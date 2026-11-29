@@ -1,0 +1,30 @@
+[
+  {
+    "address": "277 E 46th St", "zip": "32208", "parcel": "031548-0000",
+    "legal_desc": "EDMONDSONS MAIN ESTATE, LOT/BLOCK PER DUVAL RE# 031548-0000",
+    "seller_name": "Owner(s) of Record", "county": "Duval",
+    "list_price": 45000, "agreed_price": 45000, "arv": 105000, "arv_contingency": "105000",
+    "repair_level": "Medium", "use_for": "SO housing",
+    "agent_name": "Scott W. Fader", "agent_email": "broker@josephwalterrealty.com", "agent_phone": "(904) 736-1908", "agent_office": "Joseph Walter Realty LLC",
+    "comps_basis": "Offer sent before the back office. Contract ARV contingency: $105,000.",
+    "realtor_check": "Active – matches", "residency_verified": 0,
+    "status": "Offer sent", "contract_signed": 1, "offer_sent_at": "2026-11-25T13:32:00.000Z",
+    "followup1_sent": 1, "followup2_sent": 1,
+    "loop_url": "https://my.dotloop.com/loops/335492048/documents",
+    "notes": "Signed in dotloop Nov 25, 8:32 AM with Cogo proof of funds. $1,000 deposit within 3 days to Landmark Title, private lender loan $44,000 (21-day loan approval), 10-day inspection, offer expired 11/27/2026 5:00 PM, closing on or before Dec 23, 2026. Automatic follow-ups are off for this one (sent outside the back office)."
+  },
+  {
+    "address": "270 E 46th St", "zip": "32208", "parcel": "031542-0000",
+    "legal_desc": "LOT 154, BLOCK 39, EDMONDSONS MAIN STREET ESTATE, PLAT BOOK 63 PAGE 36, PUBLIC RECORDS OF DUVAL COUNTY, FLORIDA",
+    "seller_name": "Owner(s) of Record", "county": "Duval",
+    "list_price": 30000, "agreed_price": 30000, "arv": 105000, "arv_contingency": "105000",
+    "repair_level": "Medium", "use_for": "SO housing",
+    "agent_name": "Jasmin Cabral", "agent_email": "", "agent_phone": "(904) 561-4376", "agent_office": "Lifestyle International Realty",
+    "comps_basis": "Offer sent before the back office. Contract ARV contingency: $105,000.",
+    "realtor_check": "Active – matches", "residency_verified": 0,
+    "status": "Offer sent", "contract_signed": 1, "offer_sent_at": "2026-11-25T13:21:00.000Z",
+    "followup1_sent": 1, "followup2_sent": 1,
+    "loop_url": "https://my.dotloop.com/loops/335492029/documents",
+    "notes": "Signed in dotloop Nov 25, 8:21 AM with Cogo proof of funds. $1,000 deposit within 3 days to Landmark Title, private lender loan $29,000 (21-day loan approval), 10-day inspection, offer expired 11/27/2026 5:00 PM, closing on or before Dec 23, 2026. Agent email not in dotloop; add it to email her from here. Automatic follow-ups are off for this one."
+  }
+]

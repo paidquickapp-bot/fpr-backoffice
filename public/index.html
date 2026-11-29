@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Property Review · Back office</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true">FPR</span><div><strong>Free Property Review</strong><span>Back office</span></div></div>
+  <nav class="nav" aria-label="Main">
+    <a href="#/" data-nav="home">Home</a>
+    <a href="#/deals/GO" data-nav="deals">All houses</a>
+    <a href="#/week" data-nav="week">This week</a>
+    <a href="#/add" data-nav="add">Add houses</a>
+    <a href="#/settings" data-nav="settings">Settings</a>
+    <a href="#/guide" data-nav="guide">How it works</a>
+  </nav>
+  <span class="mode" id="mode"></span>
+  <button class="btn btn-ghost-light" id="logout" type="button">Sign out</button>
+</header>
+<main class="page" id="view" tabindex="-1"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/assets/app.js"></script>
+</body>
+</html>
