@@ -52,6 +52,7 @@ async function start() {
       <p><a class="btn btn-d" href="/api/public/sign/${token}/pdf?download=1">Download your signed copy</a></p></section>`;
     return;
   }
+  if (j.review) return reviewMode(j, head);
   view.innerHTML = `${head}
     <section class="card">
       <h1>${isContract ? 'Offer to buy your home' : 'Co-broker agreement'}</h1>
@@ -88,4 +89,41 @@ async function start() {
     window.scrollTo(0, 0); start();
   };
 }
+// Listing agent: read the offer, then send it to the seller to sign.
+function reviewMode(j, head) {
+  const sent = j.forwarded.filter(f => f.status !== 'void');
+  view.innerHTML = `${head}
+    <section class="card">
+      <h1>Offer on ${esc(j.address)}</h1>
+      <p>Hi ${esc((j.agentName || '').split(' ')[0] || 'there')}, here is the offer from <b>${esc(j.buyer)}</b>: <b>${esc(j.price)}</b>, as is, already signed by the buyer. Review it below, then send it to your seller to sign online.</p>
+      ${sent.length ? `<p class="note">✅ Sent to ${esc(sent[0].signer_hint)}${sent[0].email ? ' (' + esc(sent[0].email) + ')' : ''}${sent[0].status === 'signed' ? ': signed' : ''}. You can send it again below if needed.</p>` : ''}
+    </section>
+    <div id="doc" class="pages"></div>
+    <section class="card signbox">
+      <h2>Send it to your seller</h2>
+      <div class="fields" style="margin-top:10px">
+        <div class="field"><label for="sn">Seller's name</label><input id="sn" type="text"></div>
+        <div class="field"><label for="se">Seller's email</label><input id="se" type="email" autocomplete="off"></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label for="nt">Note to your seller (optional)</label><textarea id="nt"></textarea></div>
+      <div class="row" style="margin-top:12px"><button class="btn btn-p" id="fw">Email it to my seller</button><button class="btn btn-g" id="tx">I'll text it: give me the link</button></div>
+      <div id="out" style="margin-top:12px"></div>
+      <p class="note" style="margin-top:10px">Your seller gets a private link to review and sign on their phone. You and the buyer both get the fully signed copy by email. Prefer your own forms? Use the PDFs attached to the email instead.</p>
+    </section>`;
+  renderPdf($('#doc')).catch(() => { $('#doc').innerHTML = `<section class="card"><p class="error">Could not show the document here. <a href="/api/public/sign/${token}/pdf?download=1">Download it</a>.</p></section>`; });
+  const go = async textOnly => {
+    const sellerName = $('#sn').value.trim(), sellerEmail = $('#se').value.trim();
+    if (!sellerName) return toast("Type the seller's name");
+    if (!textOnly && !sellerEmail) return toast("Type the seller's email, or choose to text the link");
+    const r = await fetch(`/api/public/sign/${token}/forward`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sellerName, sellerEmail, note: $('#nt').value, textOnly }) });
+    const k = await r.json().catch(() => ({}));
+    if (!k.ok) return toast(k.error || 'Something went wrong');
+    $('#out').innerHTML = k.emailed ? `<p>✅ Sent to ${esc(sellerName)}. They'll get an email with a link to sign.</p>`
+      : `<p>Text this link to ${esc(sellerName)}:</p><p><input type="text" readonly value="${esc(k.url)}" style="width:100%"></p><button class="btn btn-d" id="cp">Copy link</button>`;
+    const cp = $('#cp'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(k.url); toast('Copied'); } catch { $('#out input').select(); } };
+  };
+  $('#fw').onclick = () => go(false);
+  $('#tx').onclick = () => go(true);
+}
+
 start();

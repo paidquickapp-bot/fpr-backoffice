@@ -175,11 +175,13 @@ async function deal(id) {
     </section>
 
     <section class="card"><h2>Seller signs online</h2>
-      <p class="note" style="margin:6px 0 10px">When you press Send, the email includes a private link so the seller (and the listing broker, for the co-broker agreement) can sign on their phone. No email for the seller, like a for-sale-by-owner? Make the link here and text it.</p>
+      <p class="note" style="margin:6px 0 10px">${/owner|fsbo/i.test((d.agent_name || '') + ' ' + (d.agent_office || '')) ? 'For sale by owner: the owner gets a private link and signs on their phone. No email for the owner? Press "Make signing link" and text it.' : 'Listed with an agent: the agent gets a private link to review your contract, then sends it to the seller from there. The seller signs on their phone. The listing broker signs the co-broker agreement with their own link.'}</p>
       ${j.signRequests.length ? `<table class="plain"><tbody>${j.signRequests.map(r => {
         const expired = r.status === 'pending' && new Date(r.expires_at) < new Date();
         const st = r.status === 'signed' ? `✅ Signed by ${esc(r.signer_name)} ${esc((r.signed_at || '').slice(0, 10))}` : r.status === 'void' ? 'Cancelled' : expired ? 'Expired' : r.viewed_at ? '👀 Opened, not signed yet' : 'Waiting';
-        return `<tr><td><b>${r.party === 'seller' ? 'Seller · contract' : 'Listing broker · co-broker agreement'}</b><br><span class="muted">${st}</span></td>
+        const who = r.party === 'seller' ? `Seller${r.signer_hint ? ' (' + esc(r.signer_hint) + ', sent by agent)' : ''} · signs contract` : r.party === 'listing agent' ? 'Listing agent · reviews, then sends to seller' : 'Listing broker · signs co-broker agreement';
+        const st2 = r.party === 'listing agent' && r.status === 'pending' ? (j.signRequests.some(x => x.party === 'seller' && x.signer_hint) ? '✅ Sent to seller' : r.viewed_at ? '👀 Opened, not sent to seller yet' : 'Waiting for agent') : st;
+        return `<tr><td><b>${who}</b><br><span class="muted">${st2}</span></td>
           <td style="text-align:right">${r.status === 'pending' && !expired ? `<button class="btn btn-g" data-copy="${esc(r.url)}">Copy link</button> <button class="btn btn-x" data-void="${r.id}">Cancel</button>` : ''}</td></tr>`;
       }).join('')}</tbody></table>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn btn-d" data-act="links" ${d.contract_signed ? '' : 'disabled'}>Make signing link</button>${d.contract_signed ? '' : '<span class="muted">Sign the papers first.</span>'}</div>
@@ -239,8 +241,9 @@ async function deal(id) {
   if (mk) mk.onclick = async () => {
     try {
       const r = await api(`/api/deals/${d.id}/sign-links`, { method: 'POST' });
-      const seller = r.links.find(l => l.party === 'seller') || r.links[0];
-      try { await navigator.clipboard.writeText(seller.url); toast('Seller signing link copied. Paste it in a text or email.'); } catch { prompt('Copy this signing link:', seller.url); }
+      const main = r.links.find(l => l.party === 'seller' || l.party === 'listing agent') || r.links[0];
+      const what = main.party === 'seller' ? 'Owner signing link' : 'Agent review link';
+      try { await navigator.clipboard.writeText(main.url); toast(`${what} copied. Paste it in a text or email.`); } catch { prompt(`Copy this ${what.toLowerCase()}:`, main.url); }
       deal(id);
     } catch (err) { toast(err.message); }
   };

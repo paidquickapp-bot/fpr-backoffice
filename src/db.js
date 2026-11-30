@@ -133,7 +133,8 @@ for (const [table, col, def] of [
   ['deals', 'seller_name', "TEXT DEFAULT ''"], ['deals', 'county', "TEXT DEFAULT ''"], ['deals', 'cobroker_fee', "TEXT DEFAULT ''"],
   ['deals', 'executed', 'INTEGER DEFAULT 0'], ['deals', 'in_dotloop', 'INTEGER DEFAULT 0'],
   ['deals', 'legal_desc', "TEXT DEFAULT ''"], ['deals', 'arv_contingency', "TEXT DEFAULT ''"],
-  ['documents', 'template_id', 'INTEGER']
+  ['documents', 'template_id', 'INTEGER'],
+  ['sign_requests', 'parent_id', 'INTEGER'], ['sign_requests', 'signer_hint', "TEXT DEFAULT ''"]
 ]) {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 }

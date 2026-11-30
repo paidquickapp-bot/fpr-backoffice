@@ -13,7 +13,26 @@ function signature() {
   return [config.signer.name, config.signer.buyer, config.signer.phone, config.email.replyTo].filter(Boolean).join('\n');
 }
 
-function offerEmail(deal, price, hasCobroker = false, links = []) {
+function offerEmail(deal, price, hasCobroker = false, links = [], fsbo = false) {
+  if (fsbo) {
+    const link = (links.find(l => l.party === 'seller') || {}).url;
+    return { subject: `Offer to buy ${deal.address}`, body: `Hi${deal.seller_name && !/owner/i.test(deal.seller_name) ? ' ' + first(deal.seller_name) : ''},
+
+Thank you for talking with me about ${deal.address}. Attached is my signed offer on the Florida AS IS contract, plus my Cogo Capital proof of funds.
+
+- Price: ${money(price)}
+- Funding: Cogo Capital (proof of funds attached), no bank loan
+- As-is: you make no repairs
+- Response: please reply within 3 business days
+${link ? `
+You can review and sign online here, no account needed:
+${link}
+` : ''}
+I'm a licensed Florida real estate agent with ${config.signer.brokerage}, buying for my own company, and I don't represent you in this sale. If the price doesn't work, I'm happy to hear what would.
+
+Thanks,
+${signature()}` };
+  }
   const subject = `Cash offer – ${deal.address}${deal.mls ? ` (MLS # ${deal.mls})` : ''}`;
   const body = `Hi ${first(deal.agent_name)},
 
@@ -21,9 +40,9 @@ Attached is my signed offer on ${deal.address} on the Florida AS IS contract, pl
 
 I've also attached a co-broker agreement for ${config.signer.brokerage}. Please have your broker sign it and send it back with the seller's answer.` : ''}${links.length ? `
 
-To make it easy, they can review and sign online, no account needed:${links.map(l => `
-- ${l.party === 'seller' ? 'Seller signs the contract' : 'Listing broker signs the co-broker agreement'}: ${l.url}`).join('')}
-Or sign the attached PDFs the usual way.` : ''}
+To make it easy, everything can be done online, no account needed:${links.map(l => `
+- ${l.party === 'seller' ? 'Review and sign the contract' : l.party === 'listing agent' ? 'Review the contract, then send it to your seller to sign' : 'Your broker signs the co-broker agreement'}: ${l.url}`).join('')}
+Or use the attached PDFs the usual way.` : ''}
 
 - Price: ${money(price)}
 - Funding: Cogo Capital (proof of funds attached), no bank loan

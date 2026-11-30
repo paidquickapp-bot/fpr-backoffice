@@ -87,14 +87,20 @@ const pdf = name => { const f = new FormData(); f.append('file', new Blob(['%PDF
     await call('POST', `/api/deals/${mid}/build`); await call('POST', `/api/deals/${mid}/sign`, { consent: true }); await call('POST', `/api/deals/${mid}/use-default-pof`);
     must((await call('POST', `/api/deals/${mid}/send`, {})).ok, 'send offer (with signing links)');
     let mj = await call('GET', `/api/deals/${mid}`);
-    must(mj.signRequests.length === 2, 'two signing links made (seller + listing broker)');
-    const sellerUrl = mj.signRequests.find(r => r.party === 'seller').url, tok = sellerUrl.split('/sign/')[1];
-    const em = (await call('GET', '/api/deals/' + mid)).activity.map(a => a.text).join(' ');
+    must(mj.signRequests.length === 2 && mj.signRequests.some(r => r.party === 'listing agent') && mj.signRequests.some(r => r.party === 'listing broker'), 'listed house: agent review link + broker link');
+    const agentTok = mj.signRequests.find(r => r.party === 'listing agent').url.split('/sign/')[1];
     const saveCookie = cookie; cookie = '';
+    const ai = await call('GET', '/api/public/sign/' + agentTok);
+    must(ai.ok && ai.review === true, 'agent opens review page without logging in');
+    must((await call('POST', '/api/public/sign/' + agentTok, { name: 'Pat Agent', signature: png, initials: png, consent: true })).ok === false, 'agent cannot sign for the seller');
+    must((await call('GET', '/api/deals/' + mid)).ok === false, 'agent cannot see the back office');
+    must((await call('POST', '/api/public/sign/' + agentTok + '/forward', { sellerName: 'Sam Seller' })).ok === false, 'forward needs seller email (or text option)');
+    const fw = await call('POST', '/api/public/sign/' + agentTok + '/forward', { sellerName: 'Sam Seller', sellerEmail: 'sam@example.com', note: 'Looks good' });
+    must(fw.ok && fw.emailed, 'agent sends the contract to the seller by email');
+    const tok = fw.url.split('/sign/')[1];
     const info = await call('GET', '/api/public/sign/' + tok);
-    must(info.ok && info.party === 'seller' && /Maclean/.test(info.address), 'seller opens link without logging in');
+    must(info.ok && info.party === 'seller' && !info.review, 'seller opens their signing link');
     must((await call('GET', '/api/public/sign/' + 'f'.repeat(48))).ok === false, 'made-up link is refused');
-    must((await call('GET', '/api/deals/' + mid)).ok === false, 'seller cannot see the back office');
     const pdfRes = await fetch(base + '/api/public/sign/' + tok + '/pdf'); must(pdfRes.ok && (pdfRes.headers.get('content-type') || '').includes('pdf'), 'seller can view the contract PDF');
     must((await call('POST', '/api/public/sign/' + tok, { name: 'Sam Seller', signature: png, initials: png })).ok === false, 'seller must tick the e-sign box');
     must((await call('POST', '/api/public/sign/' + tok, { name: 'Sam Seller', signature: png, initials: png, consent: true })).ok, 'seller signs online');
@@ -104,6 +110,17 @@ const pdf = name => { const f = new FormData(); f.append('file', new Blob(['%PDF
     must(mj.deal.status === 'Under contract' && mj.documents.some(x => x.kind === 'executed_contract'), 'house moves to Under contract with the fully signed contract');
     must(mj.deal.eval.next.step === 'dotloop', 'next step: put it in dotloop');
     must(mj.signatures.some(x => /Sam Seller/.test(x.signer)), 'seller signature in the signing record');
+
+    // ---- for sale by owner: owner signs directly ----
+    const fs1 = (await call('GET', '/api/deals')).deals.find(x => /Portsmouth/.test(x.address)) && (await call('GET', '/api/deals')).deals.find(x => /Woodlawn/.test(x.address));
+    await call('PATCH', `/api/deals/${fs1.id}`, { residency_verified: true, realtor_check: 'Active – matches', agent_name: 'Property Owner (FSBO)', agent_office: 'For sale by owner (no broker)', agent_email: '' });
+    await call('POST', `/api/deals/${fs1.id}/build`); await call('POST', `/api/deals/${fs1.id}/sign`, { consent: true });
+    const fl = await call('POST', `/api/deals/${fs1.id}/sign-links`);
+    must(fl.ok && fl.fsbo && fl.links.length === 1 && fl.links[0].party === 'seller', 'for sale by owner: one direct owner signing link, no co-broker');
+    cookie = '';
+    const fi = await call('GET', '/api/public/sign/' + fl.links[0].url.split('/sign/')[1]);
+    must(fi.ok && !fi.review && fi.party === 'seller', 'owner gets the signing page (not review)');
+    cookie = saveCookie;
     console.log('\nAll checks passed.');
   } catch (e) { console.error(e.message); process.exitCode = 1; }
   finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
