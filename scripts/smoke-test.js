@@ -115,6 +115,10 @@ const pdf = name => { const f = new FormData(); f.append('file', new Blob(['%PDF
     const fs1 = (await call('GET', '/api/deals')).deals.find(x => /Portsmouth/.test(x.address)) && (await call('GET', '/api/deals')).deals.find(x => /Woodlawn/.test(x.address));
     await call('PATCH', `/api/deals/${fs1.id}`, { residency_verified: true, realtor_check: 'Active – matches', agent_name: 'Property Owner (FSBO)', agent_office: 'For sale by owner (no broker)', agent_email: '' });
     await call('POST', `/api/deals/${fs1.id}/build`); await call('POST', `/api/deals/${fs1.id}/sign`, { consent: true });
+    const fdocs = (await call('GET', `/api/deals/${fs1.id}`)).documents.map(x => x.kind);
+    must(fdocs.includes('signed_contract') && !fdocs.some(k => /cobroker/.test(k)), 'for sale by owner: contract only, no co-broker agreement built');
+    const ad = await call('POST', '/api/deals', { address: '9 Owner Ln', zip: '32209', list_price: '20000', arv: '90000', sqft: '900', fsbo: '1' });
+    must(ad.ok && (await call('GET', '/api/deals/' + ad.id)).fsbo === true, 'add-house form can mark for sale by owner');
     const fl = await call('POST', `/api/deals/${fs1.id}/sign-links`);
     must(fl.ok && fl.fsbo && fl.links.length === 1 && fl.links[0].party === 'seller', 'for sale by owner: one direct owner signing link, no co-broker');
     cookie = '';

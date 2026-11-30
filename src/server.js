@@ -202,7 +202,7 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 // ---------- helpers ----------
 function baseUrl(req) { return config.appUrl.includes('localhost') && req ? `${req.protocol}://${req.get('host')}` : config.appUrl; }
 // One private link per paper the other side still needs to sign (reuses an open one).
-const isFsbo = d => /owner|fsbo/i.test(`${d.agent_name || ''} ${d.agent_office || ''}`);
+const isFsbo = d => !!d.fsbo || /owner|fsbo|by owner/i.test(`${d.agent_name || ''} ${d.agent_office || ''} ${d.mls || ''}`);
 function newRequest(d, doc, kind, party, emailTo, parentId = null, hint = '') {
   const token = crypto.randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sign_requests (token, deal_id, document_id, doc_kind, party, email, expires_at, parent_id, signer_hint) VALUES (?,?,?,?,?,?,?,?,?)')
@@ -239,7 +239,7 @@ function withEval(d, s) { return { ...d, eval: calc.evaluate(d, s), docs: docsFo
 const EDITABLE = {
   text: ['address', 'city', 'zip', 'mls', 'parcel', 'photo_url', 'listing_url', 'beds', 'baths', 'year_built', 'repair_level', 'agent_name', 'agent_email', 'agent_phone', 'agent_office', 'notes', 'use_for', 'residency', 'residency_note', 'comps_basis', 'comp1', 'comp2', 'comp3', 'asis_comp', 'realtor_check', 'status', 'loop_url', 'seller_name', 'county', 'cobroker_fee', 'legal_desc', 'arv_contingency'],
   num: ['list_price', 'arv', 'sqft', 'dom', 'agreed_price'],
-  bool: ['residency_verified', 'comps_weak', 'contract_signed', 'in_dotloop']
+  bool: ['residency_verified', 'comps_weak', 'contract_signed', 'in_dotloop', 'fsbo']
 };
 const CHOICES = {
   repair_level: ['Light', 'Medium', 'Heavy'], use_for: ['SO housing', 'Other use'],
@@ -304,6 +304,7 @@ app.get('/api/deals/:id', (req, res) => {
     hasSignature: !!getSetting('signature_png'),
     signatures: db.prepare('SELECT doc_kind, signer, at, hash_after FROM signatures WHERE deal_id=? ORDER BY id DESC').all(d.id),
     docLabels: DOC_LABEL,
+    fsbo: isFsbo(d),
     signRequests: db.prepare('SELECT id, doc_kind, party, status, signer_name, signer_hint, email, signed_at, viewed_at, expires_at, token, created_at FROM sign_requests WHERE deal_id=? ORDER BY id DESC').all(d.id)
       .map(x => ({ ...x, url: `${baseUrl(req)}/sign/${x.token}`, token: undefined }))
   });
@@ -312,8 +313,9 @@ app.get('/api/deals/:id', (req, res) => {
 app.post('/api/deals', express.json({ limit: '50kb' }), (req, res) => {
   const b = req.body || {};
   if (!str(b.address)) return bad(res, 'Address is required.');
-  const r = db.prepare('INSERT INTO deals (address, zip, mls, list_price, arv, sqft, repair_level) VALUES (?,?,?,?,?,?,?)')
-    .run(str(b.address, 200), str(b.zip, 10), str(b.mls, 20), num(b.list_price) || 0, num(b.arv) || 0, num(b.sqft) || 0, CHOICES.repair_level.includes(b.repair_level) ? b.repair_level : 'Medium');
+  const fsbo = b.fsbo === true || b.fsbo === 'on' || b.fsbo === '1';
+  const r = db.prepare('INSERT INTO deals (address, zip, mls, list_price, arv, sqft, repair_level, fsbo, agent_office) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(str(b.address, 200), str(b.zip, 10), str(b.mls, 20), num(b.list_price) || 0, num(b.arv) || 0, num(b.sqft) || 0, CHOICES.repair_level.includes(b.repair_level) ? b.repair_level : 'Medium', fsbo ? 1 : 0, fsbo ? 'For sale by owner (no broker)' : '');
   log(r.lastInsertRowid, 'Added by hand');
   ok(res, { id: r.lastInsertRowid });
 });
@@ -331,7 +333,7 @@ app.patch('/api/deals/:id', express.json({ limit: '50kb' }), (req, res) => {
   if ('realtor_check' in b && b.realtor_check !== d.realtor_check) { sets.push('realtor_checked_on=?'); vals.push(new Date().toISOString().slice(0, 10)); }
   if (!sets.length) return ok(res);
   db.prepare(`UPDATE deals SET ${sets.join(',')}, updated_at=datetime('now') WHERE id=?`).run(...vals, d.id);
-  const labels = { residency_verified: b.residency_verified ? 'Address verified with JSO/probation' : 'Address verification removed', contract_signed: b.contract_signed ? 'Marked contract signed' : 'Contract unsigned', in_dotloop: b.in_dotloop ? 'Signed contract put in dotloop for the broker' : 'Unmarked: in dotloop' };
+  const labels = { residency_verified: b.residency_verified ? 'Address verified with JSO/probation' : 'Address verification removed', contract_signed: b.contract_signed ? 'Marked contract signed' : 'Contract unsigned', in_dotloop: b.in_dotloop ? 'Signed contract put in dotloop for the broker' : 'Unmarked: in dotloop', fsbo: b.fsbo ? 'Marked for sale by owner (no co-broker agreement)' : 'Marked listed with an agent' };
   log(d.id, changes.map(c => labels[c] || (c === 'status' ? `Status → ${b.status}` : c === 'realtor_check' ? `realtor.com check → ${b.realtor_check}` : c === 'residency' ? `Residency → ${b.residency}` : `Updated ${c.replace(/_/g, ' ')}`)).join('; '));
   ok(res);
 });
@@ -421,9 +423,9 @@ app.post('/api/deals/:id/send', express.json(), async (req, res) => {
   const pof = db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind='pof' ORDER BY id DESC").get(d.id);
   if (!signed) return bad(res, 'Upload the signed contract first.');
   if (!pof) return bad(res, 'Add the Cogo proof of funds first.');
-  if (!d.agent_email) return bad(res, "Add the listing agent's email first.");
+  if (!d.agent_email) return bad(res, isFsbo(d) ? "Add the owner's email first (Agent email box), or press Make signing link and text it." : "Add the listing agent's email first.");
   const cob = db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind='signed_cobroker' ORDER BY id DESC").get(d.id);
-  if (!cob && db.prepare("SELECT 1 FROM templates WHERE kind='cobroker'").get() && !req.body?.skipCobroker) return bad(res, 'Sign the co-broker agreement first.');
+  if (!cob && !isFsbo(d) && db.prepare("SELECT 1 FROM templates WHERE kind='cobroker'").get() && !req.body?.skipCobroker) return bad(res, 'Sign the co-broker agreement first.');
   const e = calc.evaluate(d);
   const links = signLinks(d, req);
   const { subject, body } = email.offerEmail(d, e.price, !!cob, links, isFsbo(d));
@@ -541,7 +543,10 @@ app.post('/api/deals/:id/build', async (req, res) => {
   if (!temps.some(t => t.kind === 'contract')) return bad(res, 'Upload the blank AS IS contract under Settings → Offer papers first.');
   if (d.offer_sent_at) return bad(res, 'This offer was already sent.');
   const made = [];
+  const fsboDeal = isFsbo(d);
+  if (fsboDeal) for (const old of db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind IN ('cobroker','signed_cobroker')").all(d.id)) { fs.rm(path.join(FILES, old.stored_name), () => {}); db.prepare('DELETE FROM documents WHERE id=?').run(old.id); }
   for (const t of temps) {
+    if (t.kind === 'cobroker' && fsboDeal) continue;
     const fields = JSON.parse(t.fields);
     if (!fields.length) return bad(res, `Set up the boxes on the ${KIND_NAME[t.kind]} first (Settings → Offer papers).`);
     for (const old of db.prepare('SELECT * FROM documents WHERE deal_id=? AND kind IN (?, ?)').all(d.id, t.kind, 'signed_' + t.kind)) { fs.rm(path.join(FILES, old.stored_name), () => {}); db.prepare('DELETE FROM documents WHERE id=?').run(old.id); }

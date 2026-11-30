@@ -122,7 +122,7 @@ async function deal(id) {
     executed: !!d.executed,
     dotloop: !!d.in_dotloop
   };
-  const hasCob = j.templates.some(t => t.kind === 'cobroker');
+  const hasCob = j.templates.some(t => t.kind === 'cobroker') && !j.fsbo;
   const now = e.next.step;
   const fullAddr = `${d.address}, ${d.city || 'Jacksonville'}, FL ${d.zip || ''}`;
   const stepRow = (key, title, action) => `<li class="${done[key] ? 'done' : now === key ? 'now' : ''}"><span class="t">${title}</span>${action || ''}</li>`;
@@ -132,6 +132,7 @@ async function deal(id) {
     <p class="no-print"><a href="#/deals/${e.decision}">← Back to houses</a></p>
     <div class="dealhead"><h1>${esc(d.address)}</h1><span class="badge ${e.decision}">${e.decision === 'PASS' ? 'SKIP' : e.decision}</span>${d.picked_week ? '<span class="tag week">This week</span>' : ''}</div>
     <p class="why" style="font-size:17px">${esc(e.why)}</p>
+    <label class="row fsbo-toggle"><input type="checkbox" class="check" data-b="fsbo" ${j.fsbo ? 'checked' : ''}> <b>For sale by owner</b> <span class="muted">(no agent: the owner signs directly, no co-broker agreement)</span></label>
     <p class="muted" style="margin:0">Who can live here: <b>${esc(e.residentFit)}</b> · Use: <b>${esc(d.use_for)}</b>${d.listing_url ? ` · <a href="${esc(d.listing_url)}" target="_blank" rel="noopener">See the house</a>` : ''} · <a href="https://www.realtor.com/realestateandhomes-search/${encodeURIComponent(d.address + ' ' + (d.zip || ''))}" target="_blank" rel="noopener">Check realtor.com</a></p>
 
     <div class="three" style="max-width:640px">
@@ -167,7 +168,7 @@ async function deal(id) {
         ${stepRow('contract', 'Build the offer papers (contract' + (hasCob ? ' + co-broker agreement' : '') + ')', j.templates.some(t => t.kind === 'contract') ? `<button class="btn ${done.contract ? 'btn-g' : 'btn-d'}" data-act="build" ${d.offer_sent_at ? 'disabled' : ''}>${done.contract ? 'Build again' : 'Build the papers'}</button>` : '<a class="btn btn-g" href="#/settings">Add the blank contract in Settings</a>')}
         ${stepRow('pof', 'Attach the Cogo proof of funds', `${j.hasDefaultPof ? '<button class="btn btn-d" data-act="pof">Use my Cogo letter</button>' : ''}<label class="btn btn-g">Upload<input type="file" hidden data-up="pof" accept=".pdf"></label>`)}
         ${stepRow('sign', 'Review & sign', `<a class="btn ${done.sign ? 'btn-g' : 'btn-d'}" href="#/sign/${d.id}">${done.sign ? 'See signed papers' : 'Review & sign'}</a>`)}
-        ${stepRow('send', 'Send to the agent (signed papers + proof of funds)', d.offer_sent_at ? `<span class="muted">Sent ${d.offer_sent_at.slice(0, 10)} · follow-ups ${d.followup1_at.slice(0, 10)} and ${d.followup2_at.slice(0, 10)}</span>` : `<button class="btn btn-p" data-act="send" ${done.sign && done.pof ? '' : 'disabled'}>Send to ${esc(d.agent_name || 'agent')}</button>`)}
+        ${stepRow('send', 'Send to the agent (signed papers + proof of funds)', d.offer_sent_at ? `<span class="muted">Sent ${d.offer_sent_at.slice(0, 10)} · follow-ups ${d.followup1_at.slice(0, 10)} and ${d.followup2_at.slice(0, 10)}</span>` : `<button class="btn btn-p" data-act="send" ${done.sign && done.pof ? '' : 'disabled'}>Send to ${j.fsbo ? 'the owner' : esc(d.agent_name || 'agent')}</button>`)}
         ${stepRow('executed', 'Seller signs (online link, or upload the copy signed both sides)', `<label class="btn ${done.executed ? 'btn-g' : 'btn-d'}">${done.executed ? 'Replace' : 'Upload'}<input type="file" hidden data-up="executed_contract" accept=".pdf"></label>`)}
         ${stepRow('dotloop', 'Put it in dotloop for the broker', `${d.loop_url ? `<a class="btn btn-g" href="${esc(d.loop_url)}" target="_blank" rel="noopener">Open dotloop</a>` : ''}<label class="row"><input type="checkbox" class="check" data-b="in_dotloop" ${d.in_dotloop ? 'checked' : ''} ${done.executed ? '' : 'disabled'}> Done</label>`)}
       </ol>
@@ -175,7 +176,7 @@ async function deal(id) {
     </section>
 
     <section class="card"><h2>Seller signs online</h2>
-      <p class="note" style="margin:6px 0 10px">${/owner|fsbo/i.test((d.agent_name || '') + ' ' + (d.agent_office || '')) ? 'For sale by owner: the owner gets a private link and signs on their phone. No email for the owner? Press "Make signing link" and text it.' : 'Listed with an agent: the agent gets a private link to review your contract, then sends it to the seller from there. The seller signs on their phone. The listing broker signs the co-broker agreement with their own link.'}</p>
+      <p class="note" style="margin:6px 0 10px">${j.fsbo ? 'For sale by owner: the owner gets a private link and signs on their phone. No email for the owner? Press "Make signing link" and text it.' : 'Listed with an agent: the agent gets a private link to review your contract, then sends it to the seller from there. The seller signs on their phone. The listing broker signs the co-broker agreement with their own link.'}</p>
       ${j.signRequests.length ? `<table class="plain"><tbody>${j.signRequests.map(r => {
         const expired = r.status === 'pending' && new Date(r.expires_at) < new Date();
         const st = r.status === 'signed' ? `✅ Signed by ${esc(r.signer_name)} ${esc((r.signed_at || '').slice(0, 10))}` : r.status === 'void' ? 'Cancelled' : expired ? 'Expired' : r.viewed_at ? '👀 Opened, not signed yet' : 'Waiting';
@@ -297,6 +298,7 @@ async function add() {
         <form id="one" class="fields" style="margin-top:10px">
           ${[['address', 'Address', 'text'], ['zip', 'ZIP', 'text'], ['mls', 'MLS #', 'text'], ['list_price', 'Asking price', 'number'], ['arv', 'Worth after fixing', 'number'], ['sqft', 'Square feet', 'number']].map(([k, l, t]) => `<div class="field"><label>${l}</label><input name="${k}" type="${t}" ${k === 'address' ? 'required' : ''}></div>`).join('')}
           <div class="field"><label>Repair level</label><select name="repair_level"><option>Light</option><option selected>Medium</option><option>Heavy</option></select></div>
+          <label class="row"><input type="checkbox" class="check" name="fsbo" value="1"> For sale by owner (no agent)</label>
           <div class="row"><button class="btn btn-d" type="submit">Add house</button></div>
         </form>
       </section>
