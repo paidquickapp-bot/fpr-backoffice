@@ -16,9 +16,10 @@ const SOURCES = {
   buyer_agent: 'Your name', buyer_brokerage: 'Your brokerage', buyer_license: 'Your license #', buyer_phone: 'Your phone', buyer_email: 'Your email',
   legal_desc: 'Legal description', loan_amount: 'Loan amount (price minus deposit)', balance_close: 'Balance to close (0.00)', listing_agent_line: 'Listing agent + phone',
   cobroker_fee: 'Co-broker fee', additional_terms: 'Additional terms', today: "Today's date", custom: 'Fixed text (type it)',
-  signature: 'Your signature', initials: 'Your initials', sign_date: 'Date signed'
+  signature: 'Your signature', initials: 'Your initials', sign_date: 'Date signed',
+  counterparty_signature: 'Seller / listing broker signature', counterparty_initials: 'Seller initials', counterparty_sign_date: 'Seller / broker date signed'
 };
-const SIGN_TYPES = ['signature', 'initials', 'sign_date'];
+const SIGN_TYPES = ['signature', 'initials', 'sign_date', 'counterparty_signature', 'counterparty_initials', 'counterparty_sign_date'];
 
 const usDate = d => d.toLocaleDateString('en-US', { timeZone: 'America/New_York' });
 function addBusinessDays(from, n) { const d = new Date(from); let left = n; while (left > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) left--; } return d; }
@@ -124,7 +125,22 @@ async function stamp(filledPath, fields, sigPng, initPng) {
   return { buf: Buffer.from(await pdf.save()), placed };
 }
 
+// The other side signs: seller (contract) or listing broker (co-broker agreement).
+async function stampParty(filePath, fields, sigPng, initPng) {
+  const pdf = await PDFDocument.load(fs.readFileSync(filePath), { ignoreEncryption: true });
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const pages = pdf.getPages();
+  let placed = 0;
+  for (const f of fields) {
+    const p = pages[f.page]; if (!p) continue;
+    if (f.source === 'counterparty_signature') { await drawImage(pdf, p, sigPng, f); placed++; }
+    else if (f.source === 'counterparty_initials') await drawImage(pdf, p, initPng || sigPng, f);
+    else if (f.source === 'counterparty_sign_date') drawText(p, font, usDate(new Date()), f, f.size);
+  }
+  return { buf: Buffer.from(await pdf.save()), placed };
+}
+
 async function pageCount(file) { return (await PDFDocument.load(fs.readFileSync(file), { ignoreEncryption: true })).getPageCount(); }
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 
-module.exports = { SOURCES, SIGN_TYPES, values, fill, stamp, pageCount, sha256 };
+module.exports = { SOURCES, SIGN_TYPES, values, fill, stamp, stampParty, pageCount, sha256 };

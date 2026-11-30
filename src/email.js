@@ -13,13 +13,17 @@ function signature() {
   return [config.signer.name, config.signer.buyer, config.signer.phone, config.email.replyTo].filter(Boolean).join('\n');
 }
 
-function offerEmail(deal, price, hasCobroker = false) {
+function offerEmail(deal, price, hasCobroker = false, links = []) {
   const subject = `Cash offer – ${deal.address}${deal.mls ? ` (MLS # ${deal.mls})` : ''}`;
   const body = `Hi ${first(deal.agent_name)},
 
 Attached is my signed offer on ${deal.address} on the Florida AS IS contract, plus my Cogo Capital proof of funds. Please present it to your seller.${hasCobroker ? `
 
-I've also attached a co-broker agreement for ${config.signer.brokerage}. Please have your broker sign it and send it back with the seller's answer.` : ''}
+I've also attached a co-broker agreement for ${config.signer.brokerage}. Please have your broker sign it and send it back with the seller's answer.` : ''}${links.length ? `
+
+To make it easy, they can review and sign online, no account needed:${links.map(l => `
+- ${l.party === 'seller' ? 'Seller signs the contract' : 'Listing broker signs the co-broker agreement'}: ${l.url}`).join('')}
+Or sign the attached PDFs the usual way.` : ''}
 
 - Price: ${money(price)}
 - Funding: Cogo Capital (proof of funds attached), no bank loan

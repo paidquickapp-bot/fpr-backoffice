@@ -113,6 +113,21 @@ CREATE TABLE IF NOT EXISTS rentals (
   created_at TEXT DEFAULT (datetime('now'))
 );
 `);
+db.exec(`
+CREATE TABLE IF NOT EXISTS sign_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT UNIQUE NOT NULL,
+  deal_id INTEGER REFERENCES deals(id) ON DELETE CASCADE,
+  document_id INTEGER NOT NULL,             -- the paper William already signed
+  doc_kind TEXT NOT NULL,                   -- contract | cobroker
+  party TEXT NOT NULL,                      -- seller | listing broker
+  email TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',            -- pending | signed | void
+  expires_at TEXT NOT NULL,
+  signer_name TEXT DEFAULT '', signed_at TEXT, signed_document_id INTEGER, ip TEXT, user_agent TEXT, viewed_at TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+`);
 // Columns added after the first version
 for (const [table, col, def] of [
   ['deals', 'seller_name', "TEXT DEFAULT ''"], ['deals', 'county', "TEXT DEFAULT ''"], ['deals', 'cobroker_fee', "TEXT DEFAULT ''"],

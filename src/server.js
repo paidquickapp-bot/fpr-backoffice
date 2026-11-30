@@ -89,13 +89,106 @@ app.post('/api/logout', (req, res) => { req.session = null; ok(res); });
 
 app.get('/login.html', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'login.html')));
 app.use('/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
-app.use(requireAuth);
-app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use('/vendor/pdfjs', express.static(path.join(__dirname, '..', 'node_modules', 'pdfjs-dist', 'build')));
 app.use('/vendor/pdfjs-fonts', express.static(path.join(__dirname, '..', 'node_modules', 'pdfjs-dist', 'standard_fonts')));
 
+// ---------- public: seller / listing broker signing (no login; private link) ----------
+const PARTY_LABEL = { seller: 'Seller', 'listing broker': 'Listing broker' };
+function liveRequest(token) {
+  if (!/^[a-f0-9]{48}$/.test(String(token || ''))) return { error: 'This signing link is not valid.' };
+  const r = db.prepare('SELECT * FROM sign_requests WHERE token=?').get(token);
+  if (!r) return { error: 'This signing link is not valid.' };
+  if (r.status === 'void') return { error: 'This signing link was cancelled. Ask the buyer for a new one.' };
+  if (r.status === 'pending' && new Date(r.expires_at) < new Date()) return { error: 'This signing link has expired. Ask the buyer for a new one.' };
+  return { r };
+}
+app.get('/sign/:token', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'sign.html')));
+app.get('/api/public/sign/:token', (req, res) => {
+  if (limited('pub:' + req.ip, 120, 15 * 60 * 1000)) return bad(res, 'Too many requests. Try again later.', 429);
+  const { r, error } = liveRequest(req.params.token); if (error) return bad(res, error, 404);
+  const d = getDeal(r.deal_id); if (!d) return bad(res, 'This offer is no longer available.', 404);
+  if (!r.viewed_at) { db.prepare("UPDATE sign_requests SET viewed_at=datetime('now') WHERE id=?").run(r.id); log(d.id, `${PARTY_LABEL[r.party]} opened the signing link (${r.doc_kind === 'contract' ? 'contract' : 'co-broker agreement'})`); }
+  ok(res, {
+    status: r.status, party: r.party, partyLabel: PARTY_LABEL[r.party], docKind: r.doc_kind,
+    docLabel: r.doc_kind === 'contract' ? '"AS IS" Residential Contract for Sale and Purchase' : 'Compensation Agreement Between Brokers',
+    address: d.address, city: d.city || 'Jacksonville', zip: d.zip || '', price: calc.money(calc.evaluate(d).price),
+    buyer: config.signer.buyer, buyerAgent: config.signer.name, brokerage: config.signer.brokerage, expires: r.expires_at,
+    signedAt: r.signed_at, hasSignedCopy: !!r.signed_document_id
+  });
+});
+app.get('/api/public/sign/:token/pdf', (req, res) => {
+  const { r, error } = liveRequest(req.params.token); if (error) return res.status(404).send(error);
+  const doc = db.prepare('SELECT * FROM documents WHERE id=?').get(r.status === 'signed' && r.signed_document_id ? r.signed_document_id : r.document_id);
+  if (!doc) return res.status(404).send('Not found');
+  res.set('Cache-Control', 'no-store');
+  if (req.query.download) return res.download(path.join(FILES, doc.stored_name), doc.filename);
+  res.type('application/pdf').sendFile(path.join(FILES, doc.stored_name));
+});
+app.post('/api/public/sign/:token', express.json({ limit: '700kb' }), async (req, res) => {
+  if (limited('pubsign:' + req.ip, 20, 15 * 60 * 1000)) return bad(res, 'Too many attempts. Try again later.', 429);
+  const { r, error } = liveRequest(req.params.token); if (error) return bad(res, error, 404);
+  if (r.status === 'signed') return bad(res, 'This has already been signed. Thank you!', 409);
+  const name = str(req.body?.name, 120);
+  if (name.length < 3) return bad(res, 'Type your full name.');
+  if (req.body?.consent !== true) return bad(res, 'Check the box agreeing to sign electronically.');
+  const sig = dataUrlPng(req.body?.signature); if (!sig) return bad(res, 'Draw your signature.');
+  const ini = dataUrlPng(req.body?.initials);
+  if (r.doc_kind === 'contract' && !ini) return bad(res, 'Draw your initials.');
+  const d = getDeal(r.deal_id), doc = db.prepare('SELECT * FROM documents WHERE id=?').get(r.document_id);
+  if (!d || !doc) return bad(res, 'This offer is no longer available.', 404);
+  const t = db.prepare('SELECT * FROM templates WHERE id=?').get(doc.template_id);
+  if (!t) return bad(res, 'This paper can no longer be signed online. Please contact the buyer.', 409);
+  const src = path.join(FILES, doc.stored_name);
+  const { buf, placed } = await sign.stampParty(src, JSON.parse(t.fields), sig, ini);
+  if (!placed) return bad(res, 'This paper has no signature line set up for you. Please contact the buyer.', 409);
+  const stored = crypto.randomBytes(16).toString('hex');
+  fs.writeFileSync(path.join(FILES, stored), buf);
+  const kind = r.doc_kind === 'contract' ? 'executed_contract' : 'executed_cobroker';
+  const fname = `${r.doc_kind === 'contract' ? 'AS IS Contract' : 'Co-broker Agreement'} - ${d.address} - fully signed.pdf`.replace(/[\\/:*?"<>|]/g, '');
+  const nd = db.prepare('INSERT INTO documents (deal_id, kind, filename, stored_name, template_id) VALUES (?,?,?,?,?)').run(d.id, kind, fname, stored, doc.template_id);
+  const consent = 'I agree to sign this document electronically, and my electronic signature is as binding as my handwritten signature.';
+  db.prepare('INSERT INTO signatures (deal_id, document_id, signed_document_id, doc_kind, signer, consent, hash_before, hash_after, ip, user_agent) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(d.id, doc.id, nd.lastInsertRowid, r.doc_kind, `${name} (${PARTY_LABEL[r.party]})`, consent, sign.sha256(fs.readFileSync(src)), sign.sha256(buf), req.ip, str(req.get('user-agent'), 300));
+  db.prepare("UPDATE sign_requests SET status='signed', signer_name=?, signed_at=datetime('now'), signed_document_id=?, ip=?, user_agent=? WHERE id=?").run(name, nd.lastInsertRowid, req.ip, str(req.get('user-agent'), 300), r.id);
+  if (r.doc_kind === 'contract') db.prepare("UPDATE deals SET executed=1, status='Under contract', updated_at=datetime('now') WHERE id=?").run(d.id);
+  log(d.id, `${PARTY_LABEL[r.party]} ${name} signed the ${r.doc_kind === 'contract' ? 'contract online → Under contract' : 'co-broker agreement online'}`);
+  // Copies: William always; the signer if we have their email
+  const att = [{ filename: fname, path: path.join(FILES, stored) }];
+  const what = r.doc_kind === 'contract' ? 'contract' : 'co-broker agreement';
+  email.send({ dealId: d.id, kind: 'signed-notice', to: config.admin.email, subject: `Signed: ${d.address} (${what})`,
+    body: `${name} (${PARTY_LABEL[r.party].toLowerCase()}) signed the ${what} for ${d.address} online.\n\n${r.doc_kind === 'contract' ? 'The house is now Under contract in the back office. Next: put the fully signed contract in dotloop for Dalton Wade.\n\n' : ''}The fully signed copy is attached.`, attachments: att }).catch(() => {});
+  if (r.email) email.send({ dealId: d.id, kind: 'signed-copy', to: r.email, subject: `Your signed copy: ${d.address}`,
+    body: `Thank you. Attached is your fully signed copy of the ${what} for ${d.address}.\n\n${config.signer.name}\n${config.signer.brokerage}`, attachments: att }).catch(() => {});
+  ok(res);
+});
+
+app.use(requireAuth);
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
 // ---------- helpers ----------
-const DOC_LABEL = { contract: 'Contract (not signed yet)', cobroker: 'Co-broker agreement (not signed yet)', signed_contract: 'Signed contract', signed_cobroker: 'Signed co-broker agreement', executed_contract: 'Contract signed by the seller', pof: 'Proof of funds', other: 'Other' };
+function baseUrl(req) { return config.appUrl.includes('localhost') && req ? `${req.protocol}://${req.get('host')}` : config.appUrl; }
+// One private link per paper the other side still needs to sign (reuses an open one).
+function signLinks(d, req) {
+  const out = [];
+  for (const [kind, party] of [['contract', 'seller'], ['cobroker', 'listing broker']]) {
+    const doc = db.prepare('SELECT * FROM documents WHERE deal_id=? AND kind=? ORDER BY id DESC').get(d.id, 'signed_' + kind);
+    if (!doc || !doc.template_id) continue;
+    const t = db.prepare('SELECT fields FROM templates WHERE id=?').get(doc.template_id);
+    if (!t || !JSON.parse(t.fields).some(f => f.source === 'counterparty_signature')) continue;
+    if (kind === 'cobroker' && /owner|fsbo/i.test(d.agent_office || '')) continue;
+    let r = db.prepare("SELECT * FROM sign_requests WHERE deal_id=? AND document_id=? AND status='pending' AND expires_at > ?").get(d.id, doc.id, new Date().toISOString());
+    if (!r) {
+      const token = crypto.randomBytes(24).toString('hex');
+      db.prepare('INSERT INTO sign_requests (token, deal_id, document_id, doc_kind, party, email, expires_at) VALUES (?,?,?,?,?,?,?)')
+        .run(token, d.id, doc.id, kind, party, d.agent_email || '', new Date(Date.now() + 14 * 864e5).toISOString());
+      r = db.prepare('SELECT * FROM sign_requests WHERE token=?').get(token);
+    }
+    out.push({ kind, party, url: `${baseUrl(req)}/sign/${r.token}` });
+  }
+  return out;
+}
+
+const DOC_LABEL = { contract: 'Contract (not signed yet)', cobroker: 'Co-broker agreement (not signed yet)', signed_contract: 'Signed contract', signed_cobroker: 'Signed co-broker agreement', executed_contract: 'Contract signed by the seller', executed_cobroker: 'Co-broker agreement signed by listing broker', pof: 'Proof of funds', other: 'Other' };
 const FILES = path.join(config.dataDir, 'files');
 const upload = multer({ dest: FILES, limits: { fileSize: 15 * 1024 * 1024 } });
 const getDeal = id => db.prepare('SELECT * FROM deals WHERE id=?').get(id);
@@ -171,7 +264,9 @@ app.get('/api/deals/:id', (req, res) => {
     templates: db.prepare('SELECT id, kind, filename FROM templates ORDER BY id').all(),
     hasSignature: !!getSetting('signature_png'),
     signatures: db.prepare('SELECT doc_kind, signer, at, hash_after FROM signatures WHERE deal_id=? ORDER BY id DESC').all(d.id),
-    docLabels: DOC_LABEL
+    docLabels: DOC_LABEL,
+    signRequests: db.prepare('SELECT id, doc_kind, party, status, signer_name, signed_at, viewed_at, expires_at, token, created_at FROM sign_requests WHERE deal_id=? ORDER BY id DESC').all(d.id)
+      .map(x => ({ ...x, url: `${baseUrl(req)}/sign/${x.token}`, token: undefined }))
   });
 });
 
@@ -291,7 +386,8 @@ app.post('/api/deals/:id/send', express.json(), async (req, res) => {
   const cob = db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind='signed_cobroker' ORDER BY id DESC").get(d.id);
   if (!cob && db.prepare("SELECT 1 FROM templates WHERE kind='cobroker'").get() && !req.body?.skipCobroker) return bad(res, 'Sign the co-broker agreement first.');
   const e = calc.evaluate(d);
-  const { subject, body } = email.offerEmail(d, e.price, !!cob);
+  const links = signLinks(d, req);
+  const { subject, body } = email.offerEmail(d, e.price, !!cob, links);
   const r = await email.send({ dealId: d.id, kind: 'offer', to: d.agent_email, subject, body, attachments: [
     { filename: signed.filename, path: path.join(FILES, signed.stored_name) },
     ...(cob ? [{ filename: cob.filename, path: path.join(FILES, cob.stored_name) }] : []),
@@ -458,6 +554,21 @@ app.get('/api/deals/:id/signing-record', (req, res) => {
 });
 
 
+// ---------- signing links for the other side ----------
+app.post('/api/deals/:id/sign-links', (req, res) => {
+  const d = getDeal(req.params.id); if (!d) return bad(res, 'Not found', 404);
+  if (!d.contract_signed) return bad(res, 'Sign the contract yourself first.');
+  const links = signLinks(d, req);
+  if (!links.length) return bad(res, 'Nothing to sign online. Build and sign the papers first.');
+  log(d.id, 'Made signing link' + (links.length > 1 ? 's' : '') + ' for ' + links.map(l => l.party).join(' and '));
+  ok(res, { links });
+});
+app.post('/api/sign-requests/:id/void', (req, res) => {
+  const r = db.prepare('SELECT * FROM sign_requests WHERE id=?').get(req.params.id); if (!r) return bad(res, 'Not found', 404);
+  if (r.status !== 'pending') return bad(res, 'Only an open link can be cancelled.');
+  db.prepare("UPDATE sign_requests SET status='void' WHERE id=?").run(r.id); log(r.deal_id, `Cancelled the ${r.party} signing link`); ok(res);
+});
+
 // ---------- residency radius check ----------
 app.post('/api/deals/:id/residency-check', async (req, res) => {
   const d = getDeal(req.params.id); if (!d) return bad(res, 'Not found', 404);
@@ -515,6 +626,13 @@ app.use((err, req, res, next) => { console.error(err); bad(res, 'Something went 
     const st = crypto.randomBytes(16).toString('hex');
     fs.copyFileSync(asis, path.join(FILES, st));
     db.prepare("INSERT INTO templates (kind, filename, stored_name, pages, fields) VALUES ('contract', ?, ?, ?, ?)").run(path.basename(asis), st, await sign.pageCount(asis), JSON.stringify(presets.asis7x()));
+  }
+  for (const t of db.prepare('SELECT * FROM templates').all()) {
+    const f = JSON.parse(t.fields);
+    if (!f.length || f.some(x => String(x.source).startsWith('counterparty_'))) continue;
+    const add = t.kind === 'contract' && t.pages === 13 && /ASIS-7/i.test(t.filename) ? presets.asisCounterparty()
+      : t.kind === 'cobroker' && t.filename === 'Compensation Agreement Between Brokers.pdf' ? presets.cobCounterparty() : null;
+    if (add) db.prepare('UPDATE templates SET fields=? WHERE id=?').run(JSON.stringify(f.concat(add)), t.id);
   }
   if (db.prepare("SELECT 1 FROM templates WHERE kind='cobroker'").get()) return;
   const stored = crypto.randomBytes(16).toString('hex');

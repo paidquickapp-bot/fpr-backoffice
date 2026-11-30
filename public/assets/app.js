@@ -168,10 +168,21 @@ async function deal(id) {
         ${stepRow('pof', 'Attach the Cogo proof of funds', `${j.hasDefaultPof ? '<button class="btn btn-d" data-act="pof">Use my Cogo letter</button>' : ''}<label class="btn btn-g">Upload<input type="file" hidden data-up="pof" accept=".pdf"></label>`)}
         ${stepRow('sign', 'Review & sign', `<a class="btn ${done.sign ? 'btn-g' : 'btn-d'}" href="#/sign/${d.id}">${done.sign ? 'See signed papers' : 'Review & sign'}</a>`)}
         ${stepRow('send', 'Send to the agent (signed papers + proof of funds)', d.offer_sent_at ? `<span class="muted">Sent ${d.offer_sent_at.slice(0, 10)} · follow-ups ${d.followup1_at.slice(0, 10)} and ${d.followup2_at.slice(0, 10)}</span>` : `<button class="btn btn-p" data-act="send" ${done.sign && done.pof ? '' : 'disabled'}>Send to ${esc(d.agent_name || 'agent')}</button>`)}
-        ${stepRow('executed', 'Seller accepted? Upload the contract signed by both sides', `<label class="btn ${done.executed ? 'btn-g' : 'btn-d'}">${done.executed ? 'Replace' : 'Upload'}<input type="file" hidden data-up="executed_contract" accept=".pdf"></label>`)}
+        ${stepRow('executed', 'Seller signs (online link, or upload the copy signed both sides)', `<label class="btn ${done.executed ? 'btn-g' : 'btn-d'}">${done.executed ? 'Replace' : 'Upload'}<input type="file" hidden data-up="executed_contract" accept=".pdf"></label>`)}
         ${stepRow('dotloop', 'Put it in dotloop for the broker', `${d.loop_url ? `<a class="btn btn-g" href="${esc(d.loop_url)}" target="_blank" rel="noopener">Open dotloop</a>` : ''}<label class="row"><input type="checkbox" class="check" data-b="in_dotloop" ${d.in_dotloop ? 'checked' : ''} ${done.executed ? '' : 'disabled'}> Done</label>`)}
       </ol>
       <p class="note" style="margin-top:10px">Status: ${sel('status', C.status)}</p>
+    </section>
+
+    <section class="card"><h2>Seller signs online</h2>
+      <p class="note" style="margin:6px 0 10px">When you press Send, the email includes a private link so the seller (and the listing broker, for the co-broker agreement) can sign on their phone. No email for the seller, like a for-sale-by-owner? Make the link here and text it.</p>
+      ${j.signRequests.length ? `<table class="plain"><tbody>${j.signRequests.map(r => {
+        const expired = r.status === 'pending' && new Date(r.expires_at) < new Date();
+        const st = r.status === 'signed' ? `✅ Signed by ${esc(r.signer_name)} ${esc((r.signed_at || '').slice(0, 10))}` : r.status === 'void' ? 'Cancelled' : expired ? 'Expired' : r.viewed_at ? '👀 Opened, not signed yet' : 'Waiting';
+        return `<tr><td><b>${r.party === 'seller' ? 'Seller · contract' : 'Listing broker · co-broker agreement'}</b><br><span class="muted">${st}</span></td>
+          <td style="text-align:right">${r.status === 'pending' && !expired ? `<button class="btn btn-g" data-copy="${esc(r.url)}">Copy link</button> <button class="btn btn-x" data-void="${r.id}">Cancel</button>` : ''}</td></tr>`;
+      }).join('')}</tbody></table>` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn btn-d" data-act="links" ${d.contract_signed ? '' : 'disabled'}>Make signing link</button>${d.contract_signed ? '' : '<span class="muted">Sign the papers first.</span>'}</div>
     </section>
 
     <div class="grid2">
@@ -224,6 +235,22 @@ async function deal(id) {
     try { await api(`/api/deals/${d.id}/pick`, { method: 'POST', body: {} }); deal(id); }
     catch (err) { if (confirm(err.message + '\n\nPick it anyway?')) { await api(`/api/deals/${d.id}/pick`, { method: 'POST', body: { force: true } }); deal(id); } }
   };
+  const mk = view.querySelector('[data-act=links]');
+  if (mk) mk.onclick = async () => {
+    try {
+      const r = await api(`/api/deals/${d.id}/sign-links`, { method: 'POST' });
+      const seller = r.links.find(l => l.party === 'seller') || r.links[0];
+      try { await navigator.clipboard.writeText(seller.url); toast('Seller signing link copied. Paste it in a text or email.'); } catch { prompt('Copy this signing link:', seller.url); }
+      deal(id);
+    } catch (err) { toast(err.message); }
+  };
+  view.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast('Link copied'); } catch { prompt('Copy this signing link:', b.dataset.copy); }
+  });
+  view.querySelectorAll('[data-void]').forEach(b => b.onclick = async () => {
+    if (!confirm('Cancel this signing link? It will stop working.')) return;
+    await api(`/api/sign-requests/${b.dataset.void}/void`, { method: 'POST' }); deal(id);
+  });
   const radius = view.querySelector('[data-act=radius]');
   if (radius) radius.onclick = async () => {
     radius.disabled = true; radius.textContent = 'Checking the map…';

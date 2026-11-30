@@ -36,6 +36,12 @@ function asis7x() {
     box(12, 72, 608, 300, 621, 'buyer_brokerage')
   ];
   for (let p = 0; p < 12; p++) f.push(box(p, 124, 733, 157, 747, 'initials'));
+  return f.concat(asisCounterparty());
+}
+// Seller's lines on the ASIS-7x: first "Seller:" row on page 13 and the Seller's Initials box on pages 1–12.
+function asisCounterparty() {
+  const f = [box(12, 103, 397, 455, 418, 'counterparty_signature'), box(12, 485, 404, 575, 417, 'counterparty_sign_date')];
+  for (let p = 0; p < 12; p++) f.push(box(p, 485, 733, 526, 747, 'counterparty_initials'));
   return f;
 }
 
@@ -79,7 +85,9 @@ function cobrokerFields() {
     cob(90, 220, 304, 'cobroker_fee'),
     cob(197, 540, 570, 'buyer_brokerage'),
     box(0, 137, 582, 380, 605, 'signature'), cob(432, 540, 604, 'sign_date')
-  ];
+  ].concat(cobCounterparty());
 }
+// Listing broker's signature line on the co-broker agreement.
+function cobCounterparty() { return [box(0, 137, 498, 380, 521, 'counterparty_signature'), cob(432, 540, 520, 'counterparty_sign_date')]; }
 
-module.exports = { asis7x, cobrokerPdf, cobrokerFields };
+module.exports = { asis7x, asisCounterparty, cobrokerPdf, cobrokerFields, cobCounterparty };

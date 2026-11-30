@@ -55,8 +55,8 @@ const pdf = name => { const f = new FormData(); f.append('file', new Blob(['%PDF
     const tb = await tf('cobroker', 1); must(tb.ok, 'upload blank co-broker template');
     must((await call('PUT', `/api/templates/${tc.id}/fields`, { fields: [
       { page: 0, x: .1, y: .1, w: .4, h: .02, source: 'full_address' }, { page: 0, x: .1, y: .15, w: .2, h: .02, source: 'price' },
-      { page: 0, x: .8, y: .95, w: .07, h: .02, source: 'initials' }, { page: 1, x: .1, y: .8, w: .25, h: .04, source: 'signature' }, { page: 1, x: .4, y: .8, w: .12, h: .02, source: 'sign_date' }] })).ok, 'save contract boxes');
-    must((await call('PUT', `/api/templates/${tb.id}/fields`, { fields: [{ page: 0, x: .1, y: .2, w: .3, h: .02, source: 'cobroker_fee' }, { page: 0, x: .1, y: .7, w: .25, h: .04, source: 'signature' }] })).ok, 'save co-broker boxes');
+      { page: 0, x: .8, y: .95, w: .07, h: .02, source: 'initials' }, { page: 1, x: .1, y: .8, w: .25, h: .04, source: 'signature' }, { page: 1, x: .4, y: .8, w: .12, h: .02, source: 'sign_date' }, { page: 1, x: .1, y: .88, w: .25, h: .04, source: 'counterparty_signature' }, { page: 0, x: .9, y: .95, w: .06, h: .02, source: 'counterparty_initials' }, { page: 1, x: .4, y: .88, w: .12, h: .02, source: 'counterparty_sign_date' }] })).ok, 'save contract boxes');
+    must((await call('PUT', `/api/templates/${tb.id}/fields`, { fields: [{ page: 0, x: .1, y: .2, w: .3, h: .02, source: 'cobroker_fee' }, { page: 0, x: .1, y: .7, w: .25, h: .04, source: 'signature' }, { page: 0, x: .1, y: .6, w: .25, h: .04, source: 'counterparty_signature' }] })).ok, 'save co-broker boxes');
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const ports = (await call('GET', '/api/deals')).deals.find(x => /Portsmouth/.test(x.address));
     const pid = ports.id;
@@ -78,6 +78,32 @@ const pdf = name => { const f = new FormData(); f.append('file', new Blob(['%PDF
     await call('PATCH', `/api/deals/${pid}`, { in_dotloop: true });
     must((await call('GET', `/api/deals/${pid}`)).deal.in_dotloop === 1, 'marked as in dotloop for the broker');
     const rec = await call('GET', `/api/deals/${pid}/signing-record`); must(rec.text.includes('File fingerprint'), 'signing record page');
+
+    // ---- seller signs online ----
+    const mac = (await call('GET', '/api/deals')).deals.find(x => /Maclean/.test(x.address));
+    const mid = mac.id;
+    await call('PATCH', `/api/deals/${mid}`, { residency_verified: true, realtor_check: 'Active – matches', agent_email: 'agent3@example.com', agent_name: 'Pat Agent', agent_office: 'Some Realty' });
+    must((await call('POST', `/api/deals/${mid}/sign-links`)).ok === false, 'no signing link before William signs');
+    await call('POST', `/api/deals/${mid}/build`); await call('POST', `/api/deals/${mid}/sign`, { consent: true }); await call('POST', `/api/deals/${mid}/use-default-pof`);
+    must((await call('POST', `/api/deals/${mid}/send`, {})).ok, 'send offer (with signing links)');
+    let mj = await call('GET', `/api/deals/${mid}`);
+    must(mj.signRequests.length === 2, 'two signing links made (seller + listing broker)');
+    const sellerUrl = mj.signRequests.find(r => r.party === 'seller').url, tok = sellerUrl.split('/sign/')[1];
+    const em = (await call('GET', '/api/deals/' + mid)).activity.map(a => a.text).join(' ');
+    const saveCookie = cookie; cookie = '';
+    const info = await call('GET', '/api/public/sign/' + tok);
+    must(info.ok && info.party === 'seller' && /Maclean/.test(info.address), 'seller opens link without logging in');
+    must((await call('GET', '/api/public/sign/' + 'f'.repeat(48))).ok === false, 'made-up link is refused');
+    must((await call('GET', '/api/deals/' + mid)).ok === false, 'seller cannot see the back office');
+    const pdfRes = await fetch(base + '/api/public/sign/' + tok + '/pdf'); must(pdfRes.ok && (pdfRes.headers.get('content-type') || '').includes('pdf'), 'seller can view the contract PDF');
+    must((await call('POST', '/api/public/sign/' + tok, { name: 'Sam Seller', signature: png, initials: png })).ok === false, 'seller must tick the e-sign box');
+    must((await call('POST', '/api/public/sign/' + tok, { name: 'Sam Seller', signature: png, initials: png, consent: true })).ok, 'seller signs online');
+    must((await call('POST', '/api/public/sign/' + tok, { name: 'Sam Seller', signature: png, initials: png, consent: true })).ok === false, 'cannot sign twice');
+    cookie = saveCookie;
+    mj = await call('GET', `/api/deals/${mid}`);
+    must(mj.deal.status === 'Under contract' && mj.documents.some(x => x.kind === 'executed_contract'), 'house moves to Under contract with the fully signed contract');
+    must(mj.deal.eval.next.step === 'dotloop', 'next step: put it in dotloop');
+    must(mj.signatures.some(x => /Sam Seller/.test(x.signer)), 'seller signature in the signing record');
     console.log('\nAll checks passed.');
   } catch (e) { console.error(e.message); process.exitCode = 1; }
   finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
