@@ -142,3 +142,4 @@ table.plain th,table.plain td{text-align:left;padding:9px 8px;border-bottom:1px 
 .signbox { border: 2px solid var(--go, #1f7a4d); }
 [hidden]{display:none!important}
 .brand .logo{display:inline-flex;font-size:14px;color:var(--brand)}
+.badge.muted{background:#eceff1;color:#4a5560}

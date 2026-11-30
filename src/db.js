@@ -98,6 +98,21 @@ CREATE TABLE IF NOT EXISTS signatures (
   at TEXT DEFAULT (datetime('now'))
 );
 `);
+db.exec(`
+CREATE TABLE IF NOT EXISTS rentals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT UNIQUE,
+  address TEXT, city TEXT, zip TEXT, lat REAL, lng REAL,
+  rent INTEGER, beds REAL, baths REAL, sqft INTEGER, property_type TEXT,
+  listed_on TEXT, days_on_market INTEGER,
+  contact_name TEXT DEFAULT '', contact_phone TEXT DEFAULT '', contact_email TEXT DEFAULT '', office TEXT DEFAULT '',
+  residency TEXT DEFAULT 'Not checked', nearest_ft INTEGER, residency_note TEXT DEFAULT '', checked_at TEXT,
+  status TEXT DEFAULT 'New',                 -- New | Saved | Contacted | Hidden
+  notes TEXT DEFAULT '',
+  seen_at TEXT DEFAULT (datetime('now')),
+  created_at TEXT DEFAULT (datetime('now'))
+);
+`);
 // Columns added after the first version
 for (const [table, col, def] of [
   ['deals', 'seller_name', "TEXT DEFAULT ''"], ['deals', 'county', "TEXT DEFAULT ''"], ['deals', 'cobroker_fee', "TEXT DEFAULT ''"],

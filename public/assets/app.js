@@ -17,11 +17,13 @@ async function api(url, opts = {}) {
   return j;
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3500); }
+const resTone = r => r === 'Clear' ? 'GO' : r === '1,000 ft OK only' ? 'CHECK' : r === 'Too close' ? 'PASS' : 'muted';
+const gmaps = (addr, what) => 'https://www.google.com/maps/search/' + encodeURIComponent(`${what} near ${addr}`);
 const tip = (word, text) => `<span class="tip" title="${esc(text)}">${esc(word)}</span>`;
 
 // ---------- router ----------
 const routes = {
-  '': home, deals, week, deal, add, settings, guide, template, sign: signView
+  '': home, deals, week, deal, add, settings, guide, template, sign: signView, rentals: rentalsView
 };
 async function route() {
   const [, name = '', arg] = location.hash.replace(/^#\/?/, '#/').split('/');
@@ -122,6 +124,7 @@ async function deal(id) {
   };
   const hasCob = j.templates.some(t => t.kind === 'cobroker');
   const now = e.next.step;
+  const fullAddr = `${d.address}, ${d.city || 'Jacksonville'}, FL ${d.zip || ''}`;
   const stepRow = (key, title, action) => `<li class="${done[key] ? 'done' : now === key ? 'now' : ''}"><span class="t">${title}</span>${action || ''}</li>`;
   const sel = (k, vals) => `<select data-f="${k}">${vals.map(v => `<option ${v === d[k] ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
 
@@ -156,7 +159,7 @@ async function deal(id) {
 
     <section class="card"><h2>Make the offer — step by step</h2>
       <ol class="steps" style="margin-top:12px">
-        ${stepRow('residency', 'Residency check (distance from schools, parks, daycares)', `<span class="muted">${esc(d.residency)}</span>`)}
+        ${stepRow('residency', 'Residency check (distance from schools, parks, daycares)', `<span class="badge ${resTone(d.residency)}">${esc(d.residency)}</span><button class="btn ${d.residency === 'Not checked' ? 'btn-d' : 'btn-g'}" data-act="radius">${d.residency === 'Not checked' ? 'Run radius check' : 'Run again'}</button><a class="btn btn-g" href="${gmaps(fullAddr, 'schools')}" target="_blank" rel="noopener">See on Google Maps</a>`)}
         ${stepRow('verify', 'You verify the address with JSO or probation', d.use_for === 'Other use' ? '<span class="muted">Not needed</span>' : `<label class="row"><input type="checkbox" class="check" data-b="residency_verified" ${d.residency_verified ? 'checked' : ''}> Verified</label>`)}
         ${stepRow('comps', 'Similar homes that sold nearby back up the value', d.comps_weak ? '<span class="muted">Comps weak — confirm by hand</span>' : '')}
         ${stepRow('realtor', 'Still for sale on realtor.com (same day)', sel('realtor_check', C.realtor_check))}
@@ -178,7 +181,8 @@ async function deal(id) {
         ${d.asis_comp ? `<p class="comp">🔨 Sold as-is · ${esc(d.asis_comp)}</p>` : ''}
       </section>
       <section class="card"><h2>Residency check</h2>
-        <p class="note" style="margin:6px 0 10px">${esc(d.residency_note || 'Not checked yet.')}</p>
+        <p class="note" style="margin:6px 0 10px"><span class="badge ${resTone(d.residency)}">${esc(d.residency)}</span> ${esc(d.residency_note || 'Not checked yet. Press "Run radius check" in step 1.')}</p>
+        <p class="note">Look around on Google Maps: <a href="${gmaps(fullAddr, 'schools')}" target="_blank" rel="noopener">schools</a> · <a href="${gmaps(fullAddr, 'daycare')}" target="_blank" rel="noopener">daycares</a> · <a href="${gmaps(fullAddr, 'parks and playgrounds')}" target="_blank" rel="noopener">parks &amp; playgrounds</a></p>
         <p class="note">Florida: registered offenders must live at least 1,000 ft from schools, child care, parks and playgrounds. Jacksonville: sexual predators 2,500 ft.</p>
       </section>
     </div>
@@ -219,6 +223,12 @@ async function deal(id) {
   if (pick) pick.onclick = async () => {
     try { await api(`/api/deals/${d.id}/pick`, { method: 'POST', body: {} }); deal(id); }
     catch (err) { if (confirm(err.message + '\n\nPick it anyway?')) { await api(`/api/deals/${d.id}/pick`, { method: 'POST', body: { force: true } }); deal(id); } }
+  };
+  const radius = view.querySelector('[data-act=radius]');
+  if (radius) radius.onclick = async () => {
+    radius.disabled = true; radius.textContent = 'Checking the map…';
+    try { const r = await api(`/api/deals/${d.id}/residency-check`, { method: 'POST' }); toast(`Radius check: ${r.result}`); deal(id); }
+    catch (err) { toast(err.message); radius.disabled = false; radius.textContent = 'Run radius check'; }
   };
   const build = view.querySelector('[data-act=build]');
   if (build) build.onclick = async () => {
@@ -304,6 +314,13 @@ async function settings() {
         ${tx('license_no', 'Your license #')}${tx('cobroker_fee', 'Co-broker fee', 'For example 3% of the purchase price')}
       </div>
       <div class="field" style="margin-top:12px"><label>Additional terms <span class="note">({ARV} is replaced with each house's ARV contingency)</span></label><textarea data-s="additional_terms">${esc(s.additional_terms)}</textarea></div>
+      <div class="row" style="margin-top:12px"><button class="btn btn-d" data-save>Save</button></div>
+    </section>
+    <section class="card"><h2>Rentals for SO housing</h2>
+      <div class="fields" style="margin-top:10px">
+        ${f('rental_max_rent', 'Highest rent ($/month)', '50')}${f('rental_min_beds', 'At least this many bedrooms', '1')}
+        ${tx('rental_city', 'City')}${tx('rental_state', 'State')}
+      </div>
       <div class="row" style="margin-top:12px"><button class="btn btn-d" data-save>Save</button></div>
     </section>
     <section class="card"><h2>Offer rules</h2>
@@ -499,6 +516,43 @@ async function signView(id) {
     try { await api(`/api/deals/${d.id}/sign`, { method: 'POST', body: { consent: true } }); toast('Signed'); location.hash = '#/deal/' + d.id; }
     catch (e) { toast(e.message); btn.disabled = false; }
   };
+}
+
+// ---------- rentals ----------
+async function rentalsView(show = 'good') {
+  const j = await api('/api/rentals?show=' + show);
+  const cnt = k => (j.counts.find(c => c.residency === k) || {}).n || 0;
+  const zillow = x => 'https://www.zillow.com/homes/' + encodeURIComponent(`${x.address}, ${x.city || 'Jacksonville'}, FL ${x.zip || ''}`).replace(/%20/g, '-') + '_rb/';
+  view.innerHTML = `
+    <div class="row"><h1>Rentals for SO housing</h1><span class="spacer"></span><button class="btn btn-p" id="findR" ${j.hasKey ? '' : 'disabled'}>Find rentals now</button></div>
+    <p class="note">Houses for rent in ${esc(j.settings.city)} at <b>$${Number(j.settings.max).toLocaleString('en-US')}/month or less</b> with <b>${j.settings.beds}+ bedrooms</b>. Each one gets the radius check automatically. Change these in Settings.
+      ${j.checking ? '<b>Checking distances now…</b> refresh in a minute.' : ''}</p>
+    ${j.hasKey ? '' : '<div class="card"><p class="error">Add your RentCast key on Render (RENTCAST_API_KEY) to turn this on. The free plan includes 50 searches a month.</p></div>'}
+    <div class="piles" style="margin:14px 0">
+      <a class="pile GO" href="#/rentals/good"><span class="n">${cnt('Clear')}</span><span class="t">Clear</span><span class="s">Nothing within 2,500 ft</span></a>
+      <a class="pile CHECK" href="#/rentals/good"><span class="n">${cnt('1,000 ft OK only')}</span><span class="t">1,000 ft OK only</span><span class="s">Registered offenders only</span></a>
+      <a class="pile PASS" href="#/rentals/all"><span class="n">${cnt('Too close')}</span><span class="t">Too close</span><span class="s">Inside 1,000 ft</span></a>
+    </div>
+    <div class="tabs">${[['good', 'Can live there'], ['saved', 'Saved'], ['all', 'All'], ['hidden', 'Hidden']].map(([k, l]) => `<a class="tab ${k === show ? 'on' : ''}" href="#/rentals/${k}">${l}</a>`).join('')}</div>
+    ${j.rentals.length ? `<div class="card"><table class="plain"><thead><tr><th>House</th><th>Rent</th><th>Beds/Baths</th><th>Residency</th><th>Contact</th><th></th></tr></thead><tbody>
+      ${j.rentals.map(x => `<tr>
+        <td><b>${esc(x.address)}</b><br><span class="muted">${esc(x.zip)} · ${x.sqft ? x.sqft.toLocaleString('en-US') + ' sq ft · ' : ''}${x.days_on_market != null ? x.days_on_market + ' days listed' : ''}</span><br>
+          <a href="${zillow(x)}" target="_blank" rel="noopener">Zillow</a> · <a href="${gmaps(`${x.address}, ${x.city || 'Jacksonville'}, FL ${x.zip || ''}`, 'schools')}" target="_blank" rel="noopener">Map</a></td>
+        <td>$${(x.rent || 0).toLocaleString('en-US')}</td>
+        <td>${x.beds ?? '?'} / ${x.baths ?? '?'}</td>
+        <td><span class="badge ${resTone(x.residency)}">${esc(x.residency)}</span><br><span class="muted" style="font-size:12px">${esc((x.residency_note || '').split(' Within')[0])}</span></td>
+        <td>${esc(x.contact_name)}${x.office ? '<br><span class="muted">' + esc(x.office) + '</span>' : ''}${x.contact_phone ? '<br>' + esc(x.contact_phone) : ''}${x.contact_email ? '<br>' + esc(x.contact_email) : ''}</td>
+        <td><select data-rs="${x.id}">${['New', 'Saved', 'Contacted', 'Hidden'].map(v => `<option ${v === x.status ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+      </tr>`).join('')}</tbody></table></div>` : `<div class="card"><p class="note">${show === 'good' ? 'No rentals that pass the radius check yet. Press "Find rentals now".' : 'Nothing here.'}</p></div>`}
+    <p class="note" style="margin-top:10px">Before you sign a lease: tell the landlord how the house will be used and get written permission to sublease or rent by the room, and verify the address with JSO/probation.</p>`;
+  const f = $('#findR');
+  if (f) f.onclick = async () => {
+    f.disabled = true; f.textContent = 'Searching…';
+    try { const r = await api('/api/rentals/search', { method: 'POST' }); toast(`${r.matching} rentals match, ${r.added} new. Checking distances…`); setTimeout(() => rentalsView(show), 1500); }
+    catch (e) { toast(e.message); f.disabled = false; f.textContent = 'Find rentals now'; }
+  };
+  view.querySelectorAll('[data-rs]').forEach(el => el.onchange = async () => { await api('/api/rentals/' + el.dataset.rs, { method: 'PATCH', body: { status: el.value } }); toast('Saved'); rentalsView(show); });
+  if (j.checking) setTimeout(() => { if (location.hash.startsWith('#/rentals')) rentalsView(show); }, 15000);
 }
 
 // ---------- guide ----------

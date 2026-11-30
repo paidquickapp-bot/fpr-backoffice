@@ -18,6 +18,8 @@ const DEFAULTS = {
   // Offer papers (filled into the contract and co-broker agreement)
   deposit: '1,000.00', escrow_agent: 'Landmark Title', closing_days: 28, county: 'Duval',
   license_no: '', cobroker_fee: '2.5%',
+  // Rentals for SO housing
+  rental_max_rent: 1700, rental_min_beds: 3, rental_city: 'Jacksonville', rental_state: 'FL',
   additional_terms: "1. Property is being purchased AS IS. Buyer is purchasing with private lender (hard money) financing.\n2. APPRAISAL/ARV CONTINGENCY: This Contract is contingent upon Buyer's lender's appraisal reflecting an after-repair value (ARV) of at least {ARV}. If the appraised ARV is less than {ARV}, Buyer may terminate this Contract by written notice to Seller prior to expiration of the Loan Approval Period, and the Deposit shall be refunded to Buyer.\n3. Buyer shall pay all closing costs, including those customarily paid by Seller under Paragraph 9(a) (documentary stamp taxes on deed, owner's title policy and title search), excluding Seller's liens, payoffs, Seller's attorney fees and any brokerage compensation owed by Seller.\n4. LICENSEE DISCLOSURE: William Wallace, a principal of Buyer, is a licensed Florida real estate sales associate with Dalton Wade Realty and is acting on behalf of Buyer in this transaction.\n5. Closing to be handled by Landmark Title. Buyer may assign this Contract without Seller's consent."
 };
 

@@ -14,6 +14,8 @@ const email = require('./email');
 const jobs = require('./jobs');
 const sign = require('./sign');
 const presets = require('./presets');
+const residency = require('./residency');
+const rentals = require('./rentals');
 const { seed } = require('./seed');
 
 const seeded = seed();
@@ -455,6 +457,45 @@ app.get('/api/deals/:id/signing-record', (req, res) => {
   res.type('html').send(`<!DOCTYPE html><meta charset="utf-8"><title>Signing record · ${esc(d.address)}</title><link rel="stylesheet" href="/assets/app.css"><body class="sheet"><h1>Signing record</h1><p>${esc(d.address)}</p>${rows.map(r => `<table><tr><th>Document</th><td>${esc(KIND_NAME[r.doc_kind])}</td></tr><tr><th>Signed by</th><td>${esc(r.signer)}</td></tr><tr><th>When (UTC)</th><td>${esc(r.at)}</td></tr><tr><th>Agreement</th><td>${esc(r.consent)}</td></tr><tr><th>IP address</th><td>${esc(r.ip)}</td></tr><tr><th>Device</th><td>${esc(r.user_agent)}</td></tr><tr><th>File fingerprint before signing</th><td><code>${esc(r.hash_before)}</code></td></tr><tr><th>File fingerprint after signing</th><td><code>${esc(r.hash_after)}</code></td></tr></table>`).join('<br>') || '<p>Nothing signed yet.</p>'}</body>`);
 });
 
+
+// ---------- residency radius check ----------
+app.post('/api/deals/:id/residency-check', async (req, res) => {
+  const d = getDeal(req.params.id); if (!d) return bad(res, 'Not found', 404);
+  try {
+    const r = await residency.check({ address: `${d.address}, ${d.city || 'Jacksonville'}, FL ${d.zip || ''}`, lat: d.lat, lng: d.lng });
+    db.prepare('UPDATE deals SET residency=?, residency_note=?, lat=?, lng=? WHERE id=?').run(r.result, r.note, r.lat, r.lng, d.id);
+    log(d.id, `Radius check: ${r.result}${r.nearestFeet != null ? ` (nearest ${r.nearestFeet.toLocaleString('en-US')} ft)` : ''}`);
+    ok(res, { result: r.result, nearestFeet: r.nearestFeet, places: r.places, note: r.note });
+  } catch (e) { bad(res, e.message, 502); }
+});
+
+// ---------- rentals for SO housing ----------
+app.get('/api/rentals', (req, res) => {
+  const show = str(req.query.show) || 'good';
+  const where = show === 'all' ? "status!='Hidden'" : show === 'hidden' ? "status='Hidden'" : show === 'saved' ? "status IN ('Saved','Contacted')"
+    : "status!='Hidden' AND residency IN ('Clear','1,000 ft OK only')";
+  const s = calc.settings();
+  ok(res, {
+    rentals: db.prepare(`SELECT * FROM rentals WHERE ${where} ORDER BY CASE residency WHEN 'Clear' THEN 0 WHEN '1,000 ft OK only' THEN 1 WHEN 'Not checked' THEN 2 ELSE 3 END, rent`).all(),
+    counts: db.prepare("SELECT residency, COUNT(*) n FROM rentals WHERE status!='Hidden' GROUP BY residency").all(),
+    checking: rentals.isChecking(), hasKey: !!config.rentcast.apiKey,
+    settings: { max: s.rental_max_rent, beds: s.rental_min_beds, city: s.rental_city }
+  });
+});
+app.post('/api/rentals/search', async (req, res) => {
+  try { ok(res, await rentals.search()); } catch (e) { bad(res, e.message, 502); }
+});
+app.patch('/api/rentals/:id', express.json(), (req, res) => {
+  const x = db.prepare('SELECT * FROM rentals WHERE id=?').get(req.params.id); if (!x) return bad(res, 'Not found', 404);
+  const status = ['New', 'Saved', 'Contacted', 'Hidden'].includes(req.body?.status) ? req.body.status : x.status;
+  const notes = req.body?.notes != null ? str(req.body.notes, 2000) : x.notes;
+  db.prepare('UPDATE rentals SET status=?, notes=? WHERE id=?').run(status, notes, x.id);
+  ok(res);
+});
+app.post('/api/rentals/:id/recheck', (req, res) => {
+  db.prepare("UPDATE rentals SET residency='Not checked' WHERE id=?").run(req.params.id); rentals.checkPending(); ok(res);
+});
+
 app.post('/api/test-email', async (req, res) => {
   const r = await email.send({ dealId: null, kind: 'test', to: config.admin.email,
     subject: 'Test from your Free Property Review back office',
@@ -482,4 +523,5 @@ app.use((err, req, res, next) => { console.error(err); bad(res, 'Something went 
 })().catch(e => console.error('co-broker template', e));
 
 jobs.start();
+setTimeout(() => rentals.checkPending(), 5000);
 app.listen(config.port, () => console.log(`Free Property Review back office on ${config.appUrl} (email ${email.mode()})`));
