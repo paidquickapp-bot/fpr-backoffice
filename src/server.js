@@ -727,11 +727,14 @@ app.post('/api/rentals/:id/recheck', (req, res) => {
 });
 
 app.post('/api/test-email', async (req, res) => {
-  const r = await email.send({ dealId: null, kind: 'test', to: config.admin.email,
+  const want = String((req.body && req.body.to) || '').trim();
+  if (want && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(want)) return bad(res, 'That email address does not look right');
+  const to = want || config.admin.email;
+  const r = await email.send({ dealId: null, kind: 'test', to,
     subject: 'Test from your Free Property Review back office',
     body: `This is a test email from the back office.\n\nIf you are reading this, offers to listing agents will go out from ${config.email.from}, and agents' replies will come to ${config.email.replyTo}.\n\nWilliam Wallace\nDalton Wade Realty` });
   if (!r.ok) return bad(res, r.error);
-  ok(res, { mode: r.mode, to: config.admin.email });
+  ok(res, { mode: r.mode, to, id: r.providerId || '' });
 });
 app.post('/api/run-followups', async (req, res) => ok(res, { sent: await jobs.runFollowups() }));
 
