@@ -102,7 +102,7 @@ async function send({ dealId, kind, to, subject, body, attachments = [] }) {
   }
   db.prepare('INSERT INTO emails (deal_id, kind, to_email, subject, body, mode, provider_id, error, status) VALUES (?,?,?,?,?,?,?,?,?)').run(dealId, kind, to || '', subject, body, m, providerId, error, error ? 'failed' : m === 'live' ? 'sent' : 'simulated');
   log(dealId, error ? `Email (${kind}) NOT sent: ${error}` : `Email (${kind}) ${m === 'live' ? 'sent' : 'simulated'} to ${to}${attachments.length ? ` with ${attachments.map(a => a.filename).join(', ')}` : ''}`);
-  return { ok: !error, error, mode: m };
+  return { ok: !error, error, mode: m, providerId };
 }
 
 module.exports = { mode, send, offerEmail, followupEmail };

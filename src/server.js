@@ -726,7 +726,7 @@ app.post('/api/rentals/:id/recheck', (req, res) => {
   db.prepare("UPDATE rentals SET residency='Not checked' WHERE id=?").run(req.params.id); rentals.checkPending(); ok(res);
 });
 
-app.post('/api/test-email', async (req, res) => {
+app.post('/api/test-email', express.json({ limit: '5kb' }), async (req, res) => {
   const want = String((req.body && req.body.to) || '').trim();
   if (want && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(want)) return bad(res, 'That email address does not look right');
   const to = want || config.admin.email;
