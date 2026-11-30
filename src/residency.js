@@ -36,7 +36,7 @@ function metersToShape(p, pts) {
 
 async function geocode(address) {
   const url = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' + encodeURIComponent(address);
-  const r = await fetch(url, { headers: { 'User-Agent': UA } });
+  const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error('Address lookup failed (' + r.status + ')');
   const m = (await r.json())?.result?.addressMatches?.[0];
   if (!m) throw new Error('Could not find that address on the map. Check the street and ZIP.');
@@ -44,14 +44,14 @@ async function geocode(address) {
 }
 
 async function osmPlaces(p) {
-  const q = `[out:json][timeout:25];(
+  const q = `[out:json][timeout:20];(
     nwr(around:${SEARCH_M},${p.lat},${p.lng})[amenity~"^(school|kindergarten|childcare|preschool)$"];
     nwr(around:${SEARCH_M},${p.lat},${p.lng})[leisure~"^(park|playground)$"];
   );out geom;`;
   let lastErr;
-  for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+  for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
     try {
-      const r = await fetch(host, { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
+      const r = await fetch(host, { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(25000) });
       if (!r.ok) { lastErr = new Error('Map data service busy (' + r.status + ')'); continue; }
       const els = (await r.json()).elements || [];
       return els.map(e => {
@@ -63,7 +63,7 @@ async function osmPlaces(p) {
         else if (e.members) pts = e.members.flatMap(m => (m.geometry || []).map(g => ({ lat: g.lat, lng: g.lon })));
         return { cat, name: t.name || CATEGORY[cat] + ' (no name on map)', meters: metersToShape(p, pts), source: 'OpenStreetMap', edge: e.type !== 'node' };
       });
-    } catch (e) { lastErr = e; }
+    } catch (e) { lastErr = e.name === 'TimeoutError' ? new Error('Map data service timed out') : e; console.error('overpass', host, lastErr.message); }
   }
   throw lastErr || new Error('Map data service unavailable');
 }
@@ -78,7 +78,8 @@ async function googlePlaces(p) {
     const r = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.location,places.types' },
-      body: JSON.stringify({ includedTypes: types, maxResultCount: 20, rankPreference: 'DISTANCE', locationRestriction: { circle: { center: { latitude: p.lat, longitude: p.lng }, radius: SEARCH_M } } })
+      body: JSON.stringify({ includedTypes: types, maxResultCount: 20, rankPreference: 'DISTANCE', locationRestriction: { circle: { center: { latitude: p.lat, longitude: p.lng }, radius: SEARCH_M } } }),
+      signal: AbortSignal.timeout(15000)
     });
     if (!r.ok) continue;
     for (const g of (await r.json()).places || []) {
