@@ -29,19 +29,21 @@ const longDate = d => d.toLocaleDateString('en-US', { timeZone: 'America/New_Yor
 function values(d) {
   const s = calc.settings(), e = calc.evaluate(d, s);
   const deposit = Number(String(s.deposit).replace(/[^\d.]/g, '')) || 0;
+  // For sale by owner: no listing agent or broker on the contract
+  const fsbo = !!d.fsbo || /owner|fsbo|by owner/i.test(`${d.agent_name || ''} ${d.agent_office || ''} ${d.mls || ''}`);
   const arvFloor = Number(String(d.arv_contingency || '').replace(/[^\d.]/g, '')) || d.arv || 0;
   return {
     buyer: `${config.signer.buyer} and/or assigns`, seller: d.seller_name || 'Owner(s) of Record',
     legal_desc: d.legal_desc || (d.parcel ? `LOT/BLOCK PER ${(d.county || s.county).toUpperCase()} RE# ${d.parcel}` : ''),
     loan_amount: num2(Math.max(0, e.price - deposit)), balance_close: '0.00',
-    listing_agent_line: [d.agent_name, d.agent_phone].filter(Boolean).join(' '),
+    listing_agent_line: fsbo ? '' : [d.agent_name, d.agent_phone].filter(Boolean).join(' '),
     address: d.address, city: d.city || 'Jacksonville', zip: d.zip || '', county: d.county || s.county,
     full_address: `${d.address}, ${d.city || 'Jacksonville'}, FL ${d.zip || ''}`.trim(),
     parcel: d.parcel || '', mls: d.mls || '', price: num2(e.price),
     deposit: s.deposit, escrow_agent: s.escrow_agent,
     closing_date: 'or before ' + longDate(new Date(Date.now() + s.closing_days * 864e5)),
     acceptance_date: usDate(addBusinessDays(new Date(), 3)) + ' at 5:00 PM',
-    listing_agent: d.agent_name || '', listing_office: d.agent_office || '', listing_agent_email: d.agent_email || '', listing_agent_phone: d.agent_phone || '',
+    listing_agent: fsbo ? '' : d.agent_name || '', listing_office: fsbo ? '' : d.agent_office || '', listing_agent_email: d.agent_email || '', listing_agent_phone: d.agent_phone || '',
     buyer_agent: config.signer.name, buyer_brokerage: config.signer.brokerage, buyer_license: s.license_no, buyer_phone: config.signer.phone, buyer_email: config.email.replyTo,
     cobroker_fee: d.cobroker_fee || s.cobroker_fee, additional_terms: String(s.additional_terms).replace(/\{ARV\}/g, calc.money(arvFloor)), today: usDate(new Date())
   };
