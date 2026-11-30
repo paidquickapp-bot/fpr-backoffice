@@ -123,6 +123,10 @@ async function deal(id) {
     dotloop: !!d.in_dotloop
   };
   const hasCob = j.templates.some(t => t.kind === 'cobroker') && !j.fsbo;
+  const lastOffer = j.emails.find(x => x.kind === 'offer');
+  const chipTone = st => ['bounced', 'failed', 'marked as spam'].includes(st) ? 'PASS' : ['delivered', 'opened', 'clicked'].includes(st) ? 'GO' : 'CHECK';
+  const chipText = st => ({ sent: 'Sent (waiting for delivery)', simulated: 'Test mode (not emailed)', delivered: '✓ Delivered', opened: '✓ Opened', clicked: '✓ Opened the link', delayed: 'Delayed', bounced: '✗ Bounced', failed: '✗ Failed', 'marked as spam': '✗ Marked as spam' }[st] || st || 'Sent');
+  const offerChip = () => lastOffer ? `<span class="badge ${chipTone(lastOffer.status)}">${esc(chipText(lastOffer.status))}</span> <span class="muted">to ${esc(lastOffer.to_email)} · ${esc(lastOffer.at.slice(0, 16))}</span>` : `<span class="muted">Sent ${esc(d.offer_sent_at.slice(0, 10))}</span>`;
   const now = e.next.step;
   const fullAddr = `${d.address}, ${d.city || 'Jacksonville'}, FL ${d.zip || ''}`;
   const stepRow = (key, title, action) => `<li class="${done[key] ? 'done' : now === key ? 'now' : ''}"><span class="t">${title}</span>${action || ''}</li>`;
@@ -168,7 +172,7 @@ async function deal(id) {
         ${stepRow('contract', 'Build the offer papers (contract' + (hasCob ? ' + co-broker agreement' : '') + ')', j.templates.some(t => t.kind === 'contract') ? `<button class="btn ${done.contract ? 'btn-g' : 'btn-d'}" data-act="build" ${d.offer_sent_at ? 'disabled' : ''}>${done.contract ? 'Build again' : 'Build the papers'}</button>` : '<a class="btn btn-g" href="#/settings">Add the blank contract in Settings</a>')}
         ${stepRow('pof', 'Attach the Cogo proof of funds', `${j.hasDefaultPof ? '<button class="btn btn-d" data-act="pof">Use my Cogo letter</button>' : ''}<label class="btn btn-g">Upload<input type="file" hidden data-up="pof" accept=".pdf"></label>`)}
         ${stepRow('sign', 'Review & sign', `<a class="btn ${done.sign ? 'btn-g' : 'btn-d'}" href="#/sign/${d.id}">${done.sign ? 'See signed papers' : 'Review & sign'}</a>`)}
-        ${stepRow('send', `Send to the ${j.fsbo ? 'owner' : 'agent'} (cover letter + signed papers + proof of funds) <button class="btn btn-g" data-act="tocover" style="min-height:28px;padding:0 10px">See / edit cover letter</button>`, d.offer_sent_at ? `<span class="muted">Sent ${d.offer_sent_at.slice(0, 10)} · follow-ups ${d.followup1_at.slice(0, 10)} and ${d.followup2_at.slice(0, 10)}</span>` : `<button class="btn btn-p" data-act="send" ${done.sign && done.pof ? '' : 'disabled'}>Send to ${j.fsbo ? 'the owner' : esc(d.agent_name || 'agent')}</button>`)}
+        ${stepRow('send', `Send to the ${j.fsbo ? 'owner' : 'agent'} (cover letter + signed papers + proof of funds) <button class="btn btn-g" data-act="tocover" style="min-height:28px;padding:0 10px">See / edit cover letter</button>`, d.offer_sent_at ? `${offerChip()} <button class="btn btn-g" data-act="again">Send again</button>` : `<button class="btn btn-p" data-act="send" ${done.sign && done.pof ? '' : 'disabled'}>Send to ${j.fsbo ? 'the owner' : esc(d.agent_name || 'agent')}</button>`)}
         ${stepRow('executed', 'Seller signs (online link, or upload the copy signed both sides)', `<label class="btn ${done.executed ? 'btn-g' : 'btn-d'}">${done.executed ? 'Replace' : 'Upload'}<input type="file" hidden data-up="executed_contract" accept=".pdf"></label>`)}
         ${stepRow('dotloop', 'Put it in dotloop for the broker', `${d.loop_url ? `<a class="btn btn-g" href="${esc(d.loop_url)}" target="_blank" rel="noopener">Open dotloop</a>` : ''}<label class="row"><input type="checkbox" class="check" data-b="in_dotloop" ${d.in_dotloop ? 'checked' : ''} ${done.executed ? '' : 'disabled'}> Done</label>`)}
       </ol>
@@ -218,6 +222,11 @@ async function deal(id) {
       <div class="row" style="margin-top:12px"><button class="btn btn-d" data-act="save">Save details</button><span class="spacer"></span><button class="btn btn-x" data-act="delete">Delete house</button></div>
     </section>
 
+    <section class="card"><h2>Emails</h2>
+      ${j.tracking ? '' : '<p class="note" style="margin:6px 0 8px">Delivery tracking is off: turn it on so you can see Delivered / Opened / Bounced here (Render setting RESEND_WEBHOOK_SECRET).</p>'}
+      ${j.emails.length ? `<table class="plain" style="margin-top:8px"><tbody>${j.emails.map(m => `<tr><td><b>${esc({ offer: 'Offer', followup1: 'Follow-up 1', followup2: 'Follow-up 2', 'seller-sign': 'Signing link to seller', 'signed-copy': 'Signed copy', 'signed-notice': 'Signed notice (you)', 'agent-forwarded': 'Agent sent to seller (you)', 'bounce-notice': 'Bounce notice (you)' }[m.kind] || m.kind)}</b> → ${esc(m.to_email)}<br><span class="muted">${esc(m.at.slice(0, 16))}${m.status_note ? ' · ' + esc(m.status_note) : ''}${m.error ? ' · ' + esc(m.error) : ''}</span></td><td style="text-align:right"><span class="badge ${chipTone(m.status)}">${esc(chipText(m.status))}</span></td></tr>`).join('')}</tbody></table>` : '<p class="note" style="margin-top:8px">No emails yet.</p>'}
+    </section>
+
     <div class="grid2">
       <section class="card"><h2>Documents</h2>
         ${docs.length ? `<ul class="hist" style="margin-top:8px">${docs.map(x => `<li>✅ <b>${esc(j.docLabels[x.kind] || x.kind)}</b> · <a href="/api/documents/${x.id}">${esc(x.filename)}</a> <button class="btn btn-x" style="min-height:28px;padding:0 8px" data-del="${x.id}">Remove</button></li>`).join('')}</ul>` : '<p class="note" style="margin-top:8px">No documents yet.</p>'}
@@ -260,6 +269,13 @@ async function deal(id) {
     };
     const rs = $('#cvReset'); if (rs) rs.onclick = async () => { if (!confirm('Go back to the standard wording for this house?')) return; await api(`/api/deals/${d.id}/cover-text`, { method: 'PUT', body: { reset: true } }); toast('Back to standard'); deal(id); };
   })().catch(() => {});
+  const again = view.querySelector('[data-act=again]');
+  if (again) again.onclick = async () => {
+    if (!confirm(`Send the offer again to ${d.agent_email || '(no email on file)'}?\n\nFix the email in Details first if it bounced.`)) return;
+    again.disabled = true;
+    try { const r = await api(`/api/deals/${d.id}/send`, { method: 'POST', body: { again: true } }); toast(r.mode === 'live' ? 'Offer sent again' : 'Test mode: recorded, not sent'); deal(id); }
+    catch (err) { toast(err.message); again.disabled = false; }
+  };
   const mk = view.querySelector('[data-act=links]');
   if (mk) mk.onclick = async () => {
     try {

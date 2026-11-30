@@ -95,6 +95,43 @@ app.use('/assets', express.static(path.join(__dirname, '..', 'public', 'assets')
 app.use('/vendor/pdfjs', express.static(path.join(__dirname, '..', 'node_modules', 'pdfjs-dist', 'build')));
 app.use('/vendor/pdfjs-fonts', express.static(path.join(__dirname, '..', 'node_modules', 'pdfjs-dist', 'standard_fonts')));
 
+// ---------- public: Resend delivery events (delivered, bounced, opened...) ----------
+// Signed with Svix: HMAC-SHA256 over "id.timestamp.body" using the whsec_ secret.
+function svixOk(req, raw) {
+  const secret = config.resend.webhookSecret; if (!secret) return false;
+  const id = req.get('svix-id'), ts = req.get('svix-timestamp'), sig = req.get('svix-signature') || '';
+  if (!id || !ts || Math.abs(Date.now() / 1000 - Number(ts)) > 600) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  const want = crypto.createHmac('sha256', key).update(`${id}.${ts}.${raw}`).digest('base64');
+  return sig.split(' ').some(p => { const v = p.split(',')[1] || ''; return v.length === want.length && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(want)); });
+}
+const EVENT = { 'email.delivered': 'delivered', 'email.bounced': 'bounced', 'email.opened': 'opened', 'email.clicked': 'clicked', 'email.complained': 'marked as spam', 'email.delivery_delayed': 'delayed', 'email.failed': 'failed' };
+const RANK = { simulated: 0, sent: 1, delayed: 2, delivered: 3, opened: 4, clicked: 5, bounced: 9, failed: 9, 'marked as spam': 9 };
+app.post('/api/webhooks/resend', express.raw({ type: '*/*', limit: '200kb' }), (req, res) => {
+  const raw = req.body ? req.body.toString('utf8') : '';
+  if (!svixOk(req, raw)) return res.status(401).json({ ok: false });
+  let ev; try { ev = JSON.parse(raw); } catch { return res.status(400).json({ ok: false }); }
+  const status = EVENT[ev.type]; const pid = ev.data?.email_id;
+  if (!status || !pid) return res.json({ ok: true });
+  const em = db.prepare('SELECT * FROM emails WHERE provider_id=?').get(pid);
+  if (!em) return res.json({ ok: true });
+  if ((RANK[status] || 0) >= (RANK[em.status] || 0)) {
+    const note = ev.data?.bounce?.message || ev.data?.bounce?.subType || '';
+    db.prepare("UPDATE emails SET status=?, status_at=datetime('now'), status_note=? WHERE id=?").run(status, str(note, 300), em.id);
+  }
+  if (em.deal_id && ['bounced', 'failed', 'marked as spam', 'delivered', 'opened'].includes(status) && em.status !== status) {
+    const what = em.kind === 'offer' ? 'Offer email' : em.kind.startsWith('followup') ? 'Follow-up' : 'Email';
+    log(em.deal_id, `${what} to ${em.to_email}: ${status.toUpperCase()}${status === 'bounced' ? ' (address does not exist or rejected it)' : ''}`);
+    if (status === 'bounced' && em.kind === 'offer') {
+      const d = getDeal(em.deal_id);
+      db.prepare("UPDATE deals SET status='Email bounced', followup1_sent=1, followup2_sent=1 WHERE id=?").run(em.deal_id);
+      email.send({ dealId: em.deal_id, kind: 'bounce-notice', to: config.admin.email, subject: `Offer bounced: ${d ? d.address : ''}`,
+        body: `Your offer email to ${em.to_email} for ${d ? d.address : 'this house'} bounced: the address doesn't exist or refused it.\n\nGet the right email from the ${d && /owner|fsbo/i.test((d.agent_name || '') + (d.agent_office || '')) ? 'owner' : 'agent'}, fix it on the house, and press "Send again".` }).catch(() => {});
+    }
+  }
+  res.json({ ok: true });
+});
+
 // ---------- public: seller / listing broker signing (no login; private link) ----------
 const PARTY_LABEL = { seller: 'Seller', 'listing broker': 'Listing broker', 'listing agent': 'Listing agent' };
 function liveRequest(token) {
@@ -248,7 +285,7 @@ const CHOICES = {
   repair_level: ['Light', 'Medium', 'Heavy'], use_for: ['SO housing', 'Other use'],
   residency: ['Not checked', 'Clear', '1,000 ft OK only', 'Too close'],
   realtor_check: ['Not checked', 'Active – matches', 'Price changed', 'Pending / sold'],
-  status: ['To review', 'Picked', 'Offer sent', 'Following up', 'Countered', 'Under contract', 'Closed', 'Dead']
+  status: ['To review', 'Picked', 'Offer sent', 'Email bounced', 'Following up', 'Countered', 'Under contract', 'Closed', 'Dead']
 };
 
 // ---------- summary (home screen) ----------
@@ -308,6 +345,8 @@ app.get('/api/deals/:id', (req, res) => {
     signatures: db.prepare('SELECT doc_kind, signer, at, hash_after FROM signatures WHERE deal_id=? ORDER BY id DESC').all(d.id),
     docLabels: DOC_LABEL,
     fsbo: isFsbo(d),
+    emails: db.prepare('SELECT id, kind, to_email, subject, mode, status, status_at, status_note, error, at FROM emails WHERE deal_id=? ORDER BY id DESC LIMIT 20').all(d.id),
+    tracking: !!config.resend.webhookSecret,
     signRequests: db.prepare('SELECT id, doc_kind, party, status, signer_name, signer_hint, email, signed_at, viewed_at, expires_at, token, created_at FROM sign_requests WHERE deal_id=? ORDER BY id DESC').all(d.id)
       .map(x => ({ ...x, url: `${baseUrl(req)}/sign/${x.token}`, token: undefined }))
   });
@@ -421,7 +460,7 @@ app.get('/api/deals/:id/fill-sheet', (req, res) => {
 // Send the signed contract + proof of funds to the agent
 app.post('/api/deals/:id/send', express.json(), async (req, res) => {
   const d = getDeal(req.params.id); if (!d) return bad(res, 'Not found', 404);
-  if (d.offer_sent_at) return bad(res, 'This offer was already sent.');
+  if (d.offer_sent_at && !req.body?.again) return bad(res, 'This offer was already sent.');
   const signed = db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind='signed_contract' ORDER BY id DESC").get(d.id);
   const pof = db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind='pof' ORDER BY id DESC").get(d.id);
   if (!signed) return bad(res, 'Upload the signed contract first.');
@@ -446,7 +485,7 @@ app.post('/api/deals/:id/send', express.json(), async (req, res) => {
   ] });
   if (!r.ok) return bad(res, r.error);
   const s = calc.settings(), now = new Date();
-  db.prepare("UPDATE deals SET offer_sent_at=?, followup1_at=?, followup2_at=?, status='Offer sent', updated_at=datetime('now') WHERE id=?")
+  db.prepare("UPDATE deals SET offer_sent_at=?, followup1_at=?, followup2_at=?, followup1_sent=0, followup2_sent=0, status='Offer sent', updated_at=datetime('now') WHERE id=?")
     .run(now.toISOString(), addBusinessDays(now, s.followup1_days), addBusinessDays(now, s.followup2_days), d.id);
   ok(res, { mode: r.mode });
 });
@@ -722,4 +761,13 @@ app.use((err, req, res, next) => { console.error(err); bad(res, 'Something went 
 
 jobs.start();
 setTimeout(() => rentals.checkPending(), 5000);
+// One-time: Resend reported this address as not found (Nov 30) before tracking existed.
+try {
+  const bad = db.prepare("SELECT id, deal_id FROM emails WHERE kind='offer' AND lower(to_email)='luv195@gmail.com' AND (status IS NULL OR status IN ('','sent'))").all();
+  for (const e of bad) {
+    db.prepare("UPDATE emails SET status='bounced', status_at=datetime('now'), status_note='Recipient not found (address does not exist)' WHERE id=?").run(e.id);
+    db.prepare("UPDATE deals SET status='Email bounced', followup1_sent=1, followup2_sent=1 WHERE id=? AND status IN ('Offer sent','Following up')").run(e.deal_id);
+  }
+} catch (err) { console.error('bounce fix', err.message); }
+
 app.listen(config.port, () => console.log(`Free Property Review back office on ${config.appUrl} (email ${email.mode()})`));
