@@ -88,7 +88,9 @@ app.post('/api/login', express.json({ limit: '10kb' }), (req, res) => {
 app.post('/api/logout', (req, res) => { req.session = null; ok(res); });
 
 app.get('/login.html', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'login.html')));
-app.use('/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
+// Always check for a newer version so changes show up right away (no stale copies on phones).
+const fresh = { setHeaders: res => res.set('Cache-Control', 'no-cache') };
+app.use('/assets', express.static(path.join(__dirname, '..', 'public', 'assets'), fresh));
 app.use('/vendor/pdfjs', express.static(path.join(__dirname, '..', 'node_modules', 'pdfjs-dist', 'build')));
 app.use('/vendor/pdfjs-fonts', express.static(path.join(__dirname, '..', 'node_modules', 'pdfjs-dist', 'standard_fonts')));
 
@@ -197,7 +199,7 @@ app.post('/api/public/sign/:token/forward', express.json({ limit: '20kb' }), asy
 });
 
 app.use(requireAuth);
-app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use(express.static(path.join(__dirname, '..', 'public'), fresh));
 
 // ---------- helpers ----------
 function baseUrl(req) { return config.appUrl.includes('localhost') && req ? `${req.protocol}://${req.get('host')}` : config.appUrl; }
