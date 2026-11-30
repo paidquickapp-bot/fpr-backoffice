@@ -87,6 +87,8 @@ const pdf = name => { const f = new FormData(); f.append('file', new Blob(['%PDF
     await call('POST', `/api/deals/${mid}/build`); await call('POST', `/api/deals/${mid}/sign`, { consent: true }); await call('POST', `/api/deals/${mid}/use-default-pof`);
     must((await call('POST', `/api/deals/${mid}/send`, {})).ok, 'send offer (with signing links)');
     let mj = await call('GET', `/api/deals/${mid}`);
+    must(mj.documents.some(x => x.kind === 'cover'), 'cover letter saved and attached first');
+    const cv = await fetch(base + `/api/deals/${mid}/cover.pdf`, { headers: { cookie } }); must(cv.ok && (cv.headers.get('content-type') || '').includes('pdf'), 'cover letter preview');
     must(mj.signRequests.length === 2 && mj.signRequests.some(r => r.party === 'listing agent') && mj.signRequests.some(r => r.party === 'listing broker'), 'listed house: agent review link + broker link');
     const agentTok = mj.signRequests.find(r => r.party === 'listing agent').url.split('/sign/')[1];
     const saveCookie = cookie; cookie = '';

@@ -16,6 +16,7 @@ const sign = require('./sign');
 const presets = require('./presets');
 const residency = require('./residency');
 const rentals = require('./rentals');
+const cover = require('./cover');
 const { seed } = require('./seed');
 
 const seeded = seed();
@@ -229,7 +230,7 @@ function signLinks(d, req) {
   return out;
 }
 
-const DOC_LABEL = { contract: 'Contract (not signed yet)', cobroker: 'Co-broker agreement (not signed yet)', signed_contract: 'Signed contract', signed_cobroker: 'Signed co-broker agreement', executed_contract: 'Contract signed by the seller', executed_cobroker: 'Co-broker agreement signed by listing broker', pof: 'Proof of funds', other: 'Other' };
+const DOC_LABEL = { cover: 'Cover letter', contract: 'Contract (not signed yet)', cobroker: 'Co-broker agreement (not signed yet)', signed_contract: 'Signed contract', signed_cobroker: 'Signed co-broker agreement', executed_contract: 'Contract signed by the seller', executed_cobroker: 'Co-broker agreement signed by listing broker', pof: 'Proof of funds', other: 'Other' };
 const FILES = path.join(config.dataDir, 'files');
 const upload = multer({ dest: FILES, limits: { fileSize: 15 * 1024 * 1024 } });
 const getDeal = id => db.prepare('SELECT * FROM deals WHERE id=?').get(id);
@@ -428,10 +429,17 @@ app.post('/api/deals/:id/send', express.json(), async (req, res) => {
   if (!d.agent_email) return bad(res, isFsbo(d) ? "Add the owner's email first (Agent email box), or press Make signing link and text it." : "Add the listing agent's email first.");
   const cob = db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind='signed_cobroker' ORDER BY id DESC").get(d.id);
   if (!cob && !isFsbo(d) && db.prepare("SELECT 1 FROM templates WHERE kind='cobroker'").get() && !req.body?.skipCobroker) return bad(res, 'Sign the co-broker agreement first.');
+  // Cover letter goes first: agent version or for-sale-by-owner version
+  const coverBuf = await cover.build(d, { fsbo: isFsbo(d), signaturePng: dataUrlPng(getSetting('signature_png')) });
+  for (const old of db.prepare("SELECT * FROM documents WHERE deal_id=? AND kind='cover'").all(d.id)) { fs.rm(path.join(FILES, old.stored_name), () => {}); db.prepare('DELETE FROM documents WHERE id=?').run(old.id); }
+  const coverStored = crypto.randomBytes(16).toString('hex'), coverName = `Cover Letter - ${d.address}.pdf`.replace(/[\\/:*?"<>|]/g, '');
+  fs.writeFileSync(path.join(FILES, coverStored), coverBuf);
+  db.prepare("INSERT INTO documents (deal_id, kind, filename, stored_name) VALUES (?, 'cover', ?, ?)").run(d.id, coverName, coverStored);
   const e = calc.evaluate(d);
   const links = signLinks(d, req);
   const { subject, body } = email.offerEmail(d, e.price, !!cob, links, isFsbo(d));
   const r = await email.send({ dealId: d.id, kind: 'offer', to: d.agent_email, subject, body, attachments: [
+    { filename: coverName, path: path.join(FILES, coverStored) },
     { filename: signed.filename, path: path.join(FILES, signed.stored_name) },
     ...(cob ? [{ filename: cob.filename, path: path.join(FILES, cob.stored_name) }] : []),
     { filename: pof.filename, path: path.join(FILES, pof.stored_name) }
@@ -599,6 +607,13 @@ app.get('/api/deals/:id/signing-record', (req, res) => {
   res.type('html').send(`<!DOCTYPE html><meta charset="utf-8"><title>Signing record · ${esc(d.address)}</title><link rel="stylesheet" href="/assets/app.css"><body class="sheet"><h1>Signing record</h1><p>${esc(d.address)}</p>${rows.map(r => `<table><tr><th>Document</th><td>${esc(KIND_NAME[r.doc_kind])}</td></tr><tr><th>Signed by</th><td>${esc(r.signer)}</td></tr><tr><th>When (UTC)</th><td>${esc(r.at)}</td></tr><tr><th>Agreement</th><td>${esc(r.consent)}</td></tr><tr><th>IP address</th><td>${esc(r.ip)}</td></tr><tr><th>Device</th><td>${esc(r.user_agent)}</td></tr><tr><th>File fingerprint before signing</th><td><code>${esc(r.hash_before)}</code></td></tr><tr><th>File fingerprint after signing</th><td><code>${esc(r.hash_after)}</code></td></tr></table>`).join('<br>') || '<p>Nothing signed yet.</p>'}</body>`);
 });
 
+
+// Preview the cover letter before sending
+app.get('/api/deals/:id/cover.pdf', async (req, res) => {
+  const d = getDeal(req.params.id); if (!d) return res.sendStatus(404);
+  const buf = await cover.build(d, { fsbo: isFsbo(d), signaturePng: dataUrlPng(getSetting('signature_png')) });
+  res.type('application/pdf').set('Content-Disposition', `inline; filename="Cover Letter - ${d.address.replace(/"/g, '')}.pdf"`).send(buf);
+});
 
 // ---------- signing links for the other side ----------
 app.post('/api/deals/:id/sign-links', (req, res) => {
