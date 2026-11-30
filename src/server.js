@@ -455,6 +455,13 @@ app.get('/api/deals/:id/signing-record', (req, res) => {
   res.type('html').send(`<!DOCTYPE html><meta charset="utf-8"><title>Signing record · ${esc(d.address)}</title><link rel="stylesheet" href="/assets/app.css"><body class="sheet"><h1>Signing record</h1><p>${esc(d.address)}</p>${rows.map(r => `<table><tr><th>Document</th><td>${esc(KIND_NAME[r.doc_kind])}</td></tr><tr><th>Signed by</th><td>${esc(r.signer)}</td></tr><tr><th>When (UTC)</th><td>${esc(r.at)}</td></tr><tr><th>Agreement</th><td>${esc(r.consent)}</td></tr><tr><th>IP address</th><td>${esc(r.ip)}</td></tr><tr><th>Device</th><td>${esc(r.user_agent)}</td></tr><tr><th>File fingerprint before signing</th><td><code>${esc(r.hash_before)}</code></td></tr><tr><th>File fingerprint after signing</th><td><code>${esc(r.hash_after)}</code></td></tr></table>`).join('<br>') || '<p>Nothing signed yet.</p>'}</body>`);
 });
 
+app.post('/api/test-email', async (req, res) => {
+  const r = await email.send({ dealId: null, kind: 'test', to: config.admin.email,
+    subject: 'Test from your Free Property Review back office',
+    body: `This is a test email from the back office.\n\nIf you are reading this, offers to listing agents will go out from ${config.email.from}, and agents' replies will come to ${config.email.replyTo}.\n\nWilliam Wallace\nDalton Wade Realty` });
+  if (!r.ok) return bad(res, r.error);
+  ok(res, { mode: r.mode, to: config.admin.email });
+});
 app.post('/api/run-followups', async (req, res) => ok(res, { sent: await jobs.runFollowups() }));
 
 app.use((err, req, res, next) => { console.error(err); bad(res, 'Something went wrong.', 500); });

@@ -324,7 +324,7 @@ async function settings() {
     </section>
     <section class="card"><h2>Email</h2>
       <p class="note" style="margin-top:6px">${j.mode === 'live' ? `Live: offers go out from ${esc(j.from)}.` : 'Test mode: emails are recorded on each house but not sent. Add RESEND_API_KEY on Render to go live.'}</p>
-      <div class="row" style="margin-top:12px"><button class="btn btn-g" id="runF">Send due follow-ups now</button></div>
+      <div class="row" style="margin-top:12px"><button class="btn btn-d" id="testE">Send me a test email</button><button class="btn btn-g" id="runF">Send due follow-ups now</button></div>
     </section>`;
   const pads = { padSig: pad($('#padSig'), sg.signature), padIni: pad($('#padIni'), sg.initials) };
   view.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => pads[b.dataset.clear].clear());
@@ -344,6 +344,9 @@ async function settings() {
   $('#savePof').onclick = async () => {
     const file = $('#pofFile').files[0]; if (!file) return toast('Choose the letter first');
     const fd = new FormData(); fd.append('file', file); await api('/api/settings/pof', { method: 'POST', body: fd }); toast('Cogo letter saved'); settings();
+  };
+  $('#testE').onclick = async () => {
+    try { const r = await api('/api/test-email', { method: 'POST' }); toast(r.mode === 'live' ? `Test email sent to ${r.to}` : 'Test mode: recorded, not sent (no Resend key yet)'); } catch (e) { toast(e.message); }
   };
   $('#runF').onclick = async () => { const r = await api('/api/run-followups', { method: 'POST' }); toast(`${r.sent} follow-up(s) sent`); };
 }
