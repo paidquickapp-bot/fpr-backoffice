@@ -20,8 +20,8 @@ services:
       - key: SETUP_CODE          # used once to choose your password on first login
         generateValue: true
       - key: EMAIL_FROM
-        value: William Wallace <offers@noniholdings.com>
+        value: William Wallace <offers@freepropertyreview.com>
       - key: EMAIL_REPLY_TO
         value: william@wiwallace.com
-      - key: RESEND_API_KEY      # add after noniholdings.com is verified in Resend
+      - key: RESEND_API_KEY      # add after freepropertyreview.com is verified in Resend
         sync: false

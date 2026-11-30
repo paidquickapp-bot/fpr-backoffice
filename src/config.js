@@ -19,8 +19,8 @@ module.exports = {
   admin: { email: env('ADMIN_EMAIL', 'william@wiwallace.com').toLowerCase(), password: env('ADMIN_PASSWORD') },
   resend: { apiKey: env('RESEND_API_KEY'), base: 'https://api.resend.com' },
   email: {
-    from: env('EMAIL_FROM', 'William Wallace <offers@noniholdings.com>'),
-    replyTo: env('EMAIL_REPLY_TO', 'offers@noniholdings.com')
+    from: env('EMAIL_FROM', 'William Wallace <offers@freepropertyreview.com>'),
+    replyTo: env('EMAIL_REPLY_TO', 'william@wiwallace.com')
   },
   signer: {
     name: 'William Wallace',

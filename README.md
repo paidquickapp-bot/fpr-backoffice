@@ -34,7 +34,7 @@ npm test                             # end-to-end check
    - `ADMIN_EMAIL`, `ADMIN_PASSWORD`
    - `SESSION_SECRET` (a long random string)
    - `NODE_ENV=production`
-5. **Email:** in Resend, verify noniholdings.com, then add `RESEND_API_KEY`. Until then, emails are only recorded on each house ("test mode").
+5. **Email:** in Resend, verify freepropertyreview.com, then add `RESEND_API_KEY`. Until then, emails are only recorded on each house ("test mode").
 6. Optional: point `office.freepropertyreview.com` at the Render service.
 
 ## Coming next
