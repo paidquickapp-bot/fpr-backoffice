@@ -608,6 +608,25 @@ app.get('/api/deals/:id/signing-record', (req, res) => {
 });
 
 
+// Cover letter wording for one house: see the standard text, change it, or add a section
+app.get('/api/deals/:id/cover-text', (req, res) => {
+  const d = getDeal(req.params.id); if (!d) return bad(res, 'Not found', 404);
+  const fsbo = isFsbo(d);
+  ok(res, { fsbo, standard: cover.defaults(d, fsbo), current: cover.wording(d, fsbo) });
+});
+app.put('/api/deals/:id/cover-text', express.json({ limit: '30kb' }), (req, res) => {
+  const d = getDeal(req.params.id); if (!d) return bad(res, 'Not found', 404);
+  if (req.body?.reset) { db.prepare("UPDATE deals SET cover_json='' WHERE id=?").run(d.id); log(d.id, 'Cover letter set back to the standard wording'); return ok(res); }
+  const std = cover.defaults(d, isFsbo(d)), b = req.body || {};
+  const keep = (k, max) => { const t = str(b[k], max); return t && t !== std[k] ? t : ''; };
+  const bullets = String(b.bullets || '').split('\n').map(x => x.replace(/^[-•*\s]+/, '').trim()).filter(Boolean).slice(0, 8);
+  const custom = { opening: keep('opening', 1500), closing: keep('closing', 1500), extra: str(b.extra, 2500),
+    bullets: bullets.join('\n') === std.bullets.join('\n') ? [] : bullets };
+  db.prepare('UPDATE deals SET cover_json=? WHERE id=?').run(JSON.stringify(custom), d.id);
+  log(d.id, 'Cover letter wording changed');
+  ok(res);
+});
+
 // Preview the cover letter before sending
 app.get('/api/deals/:id/cover.pdf', async (req, res) => {
   const d = getDeal(req.params.id); if (!d) return res.sendStatus(404);

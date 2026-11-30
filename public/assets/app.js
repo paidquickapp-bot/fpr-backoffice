@@ -168,11 +168,16 @@ async function deal(id) {
         ${stepRow('contract', 'Build the offer papers (contract' + (hasCob ? ' + co-broker agreement' : '') + ')', j.templates.some(t => t.kind === 'contract') ? `<button class="btn ${done.contract ? 'btn-g' : 'btn-d'}" data-act="build" ${d.offer_sent_at ? 'disabled' : ''}>${done.contract ? 'Build again' : 'Build the papers'}</button>` : '<a class="btn btn-g" href="#/settings">Add the blank contract in Settings</a>')}
         ${stepRow('pof', 'Attach the Cogo proof of funds', `${j.hasDefaultPof ? '<button class="btn btn-d" data-act="pof">Use my Cogo letter</button>' : ''}<label class="btn btn-g">Upload<input type="file" hidden data-up="pof" accept=".pdf"></label>`)}
         ${stepRow('sign', 'Review & sign', `<a class="btn ${done.sign ? 'btn-g' : 'btn-d'}" href="#/sign/${d.id}">${done.sign ? 'See signed papers' : 'Review & sign'}</a>`)}
-        ${stepRow('send', `Send to the ${j.fsbo ? 'owner' : 'agent'} (cover letter + signed papers + proof of funds) <a href="/api/deals/${d.id}/cover.pdf" target="_blank">Preview cover letter</a>`, d.offer_sent_at ? `<span class="muted">Sent ${d.offer_sent_at.slice(0, 10)} · follow-ups ${d.followup1_at.slice(0, 10)} and ${d.followup2_at.slice(0, 10)}</span>` : `<button class="btn btn-p" data-act="send" ${done.sign && done.pof ? '' : 'disabled'}>Send to ${j.fsbo ? 'the owner' : esc(d.agent_name || 'agent')}</button>`)}
+        ${stepRow('send', `Send to the ${j.fsbo ? 'owner' : 'agent'} (cover letter + signed papers + proof of funds) <button class="btn btn-g" data-act="tocover" style="min-height:28px;padding:0 10px">See / edit cover letter</button>`, d.offer_sent_at ? `<span class="muted">Sent ${d.offer_sent_at.slice(0, 10)} · follow-ups ${d.followup1_at.slice(0, 10)} and ${d.followup2_at.slice(0, 10)}</span>` : `<button class="btn btn-p" data-act="send" ${done.sign && done.pof ? '' : 'disabled'}>Send to ${j.fsbo ? 'the owner' : esc(d.agent_name || 'agent')}</button>`)}
         ${stepRow('executed', 'Seller signs (online link, or upload the copy signed both sides)', `<label class="btn ${done.executed ? 'btn-g' : 'btn-d'}">${done.executed ? 'Replace' : 'Upload'}<input type="file" hidden data-up="executed_contract" accept=".pdf"></label>`)}
         ${stepRow('dotloop', 'Put it in dotloop for the broker', `${d.loop_url ? `<a class="btn btn-g" href="${esc(d.loop_url)}" target="_blank" rel="noopener">Open dotloop</a>` : ''}<label class="row"><input type="checkbox" class="check" data-b="in_dotloop" ${d.in_dotloop ? 'checked' : ''} ${done.executed ? '' : 'disabled'}> Done</label>`)}
       </ol>
       <p class="note" style="margin-top:10px">Status: ${sel('status', C.status)}</p>
+    </section>
+
+    <section class="card" id="coverCard"><h2>Cover letter</h2>
+      <p class="note" style="margin:6px 0 10px">This page goes first with the offer (${j.fsbo ? 'for sale by owner version' : 'listing agent version'}). The "offer at a glance" box, your disclosure and signature block fill in by themselves. Change the wording below or add your own section, then press Save and Preview.</p>
+      <div id="coverForm"><p class="note">Loading…</p></div>
     </section>
 
     <section class="card"><h2>Seller signs online</h2>
@@ -238,6 +243,23 @@ async function deal(id) {
     try { await api(`/api/deals/${d.id}/pick`, { method: 'POST', body: {} }); deal(id); }
     catch (err) { if (confirm(err.message + '\n\nPick it anyway?')) { await api(`/api/deals/${d.id}/pick`, { method: 'POST', body: { force: true } }); deal(id); } }
   };
+  const toc = view.querySelector('[data-act=tocover]'); if (toc) toc.onclick = () => $('#coverCard').scrollIntoView({ behavior: 'smooth' });
+  // cover letter editor
+  (async () => {
+    const c = await api(`/api/deals/${d.id}/cover-text`), w = c.current;
+    const box = $('#coverForm'); if (!box) return;
+    box.innerHTML = `
+      <div class="field"><label>Opening paragraph</label><textarea id="cvOpen" rows="4">${esc(w.opening)}</textarea></div>
+      <div class="field" style="margin-top:10px"><label>${c.fsbo ? '"Why sell to me"' : '"Why this offer is strong"'} points (one per line)</label><textarea id="cvBul" rows="5">${esc(w.bullets.join('\n'))}</textarea></div>
+      <div class="field" style="margin-top:10px"><label>Additional information (optional, adds its own section)</label><textarea id="cvExtra" rows="3" placeholder="For example: I can close in 10 days, or I can leave the seller 2 weeks to move out after closing.">${esc(w.extra)}</textarea></div>
+      <div class="field" style="margin-top:10px"><label>Closing paragraph</label><textarea id="cvClose" rows="3">${esc(w.closing)}</textarea></div>
+      <div class="row" style="margin-top:12px"><button class="btn btn-d" id="cvSave">Save cover letter</button><a class="btn btn-g" href="/api/deals/${d.id}/cover.pdf" target="_blank">Preview</a>${w.edited ? '<button class="btn btn-x" id="cvReset">Back to standard wording</button><span class="muted">Edited for this house</span>' : '<span class="muted">Standard wording</span>'}</div>`;
+    $('#cvSave').onclick = async () => {
+      try { await api(`/api/deals/${d.id}/cover-text`, { method: 'PUT', body: { opening: $('#cvOpen').value, bullets: $('#cvBul').value, extra: $('#cvExtra').value, closing: $('#cvClose').value } }); toast('Cover letter saved'); deal(id); }
+      catch (err) { toast(err.message); }
+    };
+    const rs = $('#cvReset'); if (rs) rs.onclick = async () => { if (!confirm('Go back to the standard wording for this house?')) return; await api(`/api/deals/${d.id}/cover-text`, { method: 'PUT', body: { reset: true } }); toast('Back to standard'); deal(id); };
+  })().catch(() => {});
   const mk = view.querySelector('[data-act=links]');
   if (mk) mk.onclick = async () => {
     try {

@@ -88,6 +88,10 @@ const pdf = name => { const f = new FormData(); f.append('file', new Blob(['%PDF
     must((await call('POST', `/api/deals/${mid}/send`, {})).ok, 'send offer (with signing links)');
     let mj = await call('GET', `/api/deals/${mid}`);
     must(mj.documents.some(x => x.kind === 'cover'), 'cover letter saved and attached first');
+    const ct = await call('GET', `/api/deals/${mid}/cover-text`); must(ct.ok && ct.standard.bullets.length === 4 && !ct.current.edited, 'cover letter shows standard wording');
+    must((await call('PUT', `/api/deals/${mid}/cover-text`, { opening: ct.standard.opening, bullets: ct.standard.bullets.join('\n'), closing: ct.standard.closing, extra: 'I can close in 10 days.' })).ok, 'add a section to the cover letter');
+    const ct2 = await call('GET', `/api/deals/${mid}/cover-text`); must(ct2.current.extra === 'I can close in 10 days.' && ct2.current.opening === ct.standard.opening, 'added section saved, rest stays standard');
+    must((await call('PUT', `/api/deals/${mid}/cover-text`, { reset: true })).ok && !(await call('GET', `/api/deals/${mid}/cover-text`)).current.edited, 'back to standard wording');
     const cv = await fetch(base + `/api/deals/${mid}/cover.pdf`, { headers: { cookie } }); must(cv.ok && (cv.headers.get('content-type') || '').includes('pdf'), 'cover letter preview');
     must(mj.signRequests.length === 2 && mj.signRequests.some(r => r.party === 'listing agent') && mj.signRequests.some(r => r.party === 'listing broker'), 'listed house: agent review link + broker link');
     const agentTok = mj.signRequests.find(r => r.party === 'listing agent').url.split('/sign/')[1];
