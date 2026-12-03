@@ -75,6 +75,7 @@ function router() {
   r.get('/property-solutions-guide', (req, res) => send(res, R.guide()));
   r.get('/privacy-policy', (req, res) => send(res, R.legal('privacy')));
   r.get('/terms-and-conditions', (req, res) => send(res, R.legal('terms')));
+  r.get('/text-signup', (req, res) => send(res, R.textSignup()));
   r.get('/terms-of-use', (req, res) => res.redirect(301, '/terms-and-conditions'));
   for (const p of R.problems) r.get('/' + p.slug, (req, res) => send(res, R.problemPage(p)));
   // Old REI Reply style addresses with a trailing slash

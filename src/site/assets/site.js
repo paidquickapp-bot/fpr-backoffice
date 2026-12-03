@@ -154,6 +154,22 @@
     if (D.preset) { step = 2; render(false); }
   }
 
+  // ---------- text sign-up page (/text-signup) ----------
+  var ts = $('[data-text-signup]');
+  if (ts) ts.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData(ts), msg = $('.form-msg', ts), btn = $('button[type=submit]', ts);
+    var body = { answers: {}, problemLabel: 'Text sign-up page', matches: [], page: location.pathname };
+    fd.forEach(function (v, k) { body[k] = v; });
+    body.consent = !!fd.get('consent');
+    btn.disabled = true; msg.className = 'form-msg'; msg.textContent = 'Sending…';
+    post('/api/public/review', body).then(function (r) {
+      btn.disabled = false;
+      if (r.ok) ts.innerHTML = '<div class="done"><div class="big">✓</div><h3>Got it, ' + esc(body.first) + '!</h3><p>William will review ' + esc(body.address) + ' and reach out' + (body.consent ? ' — you\'ll get a text from us shortly.' : '.') + '</p></div>';
+      else { msg.className = 'form-msg err'; msg.textContent = r.error || 'Something went wrong.'; }
+    });
+  });
+
   // ---------- booking page (/book/...) ----------
   var bk = $('[data-book-token]');
   if (bk) bk.addEventListener('click', function (e) {

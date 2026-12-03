@@ -108,7 +108,7 @@ function footer() {
     ${col('Free Property Review', [['/blog', 'Property Solutions Blog'], ['/about-william', 'About William'], ['/property-solutions-guide', 'Free Solutions Guide'], [tel, esc(PHONE)]])}
   </div>
   <div class="foot-legal">
-    <p>© ${new Date().getFullYear()} Free Property Review · Jacksonville, FL · All property reviews are free with no obligation. <a href="/privacy-policy">Privacy Policy</a> · <a href="/terms-and-conditions">Terms &amp; Conditions</a></p>
+    <p>© ${new Date().getFullYear()} Free Property Review · Jacksonville, FL · All property reviews are free with no obligation. <a href="/text-signup">Text Updates</a> · <a href="/privacy-policy">Privacy Policy</a> · <a href="/terms-and-conditions">Terms &amp; Conditions</a></p>
     <p><strong>William Wallace, REALTOR® | Dalton Wade Realty | ${esc(PHONE)}</strong></p>
     <p>${esc(DISCLOSURE)}</p>
   </div>
@@ -383,6 +383,23 @@ function legal(kind) {
   return page({ title: (privacy ? 'Privacy Policy' : 'Terms & Conditions') + ' — Free Property Review', desc: 'Free Property Review ' + (privacy ? 'privacy policy' : 'terms and conditions') + '.', url: privacy ? '/privacy-policy' : '/terms-and-conditions' }, body);
 }
 
+function textSignup() {
+  const body = `<section class="hero hero-sm"><div class="wrap narrow"><h1>Get Text Updates About Your Property</h1><p class="lead">Request your free Property Review and choose whether we can text you about it. Free, no obligation.</p></div></section>
+<section class="sec"><div class="wrap narrow"><form class="card" data-text-signup>
+  <div class="grid2"><label>First name<input name="first" required maxlength="60" autocomplete="given-name"></label><label>Last name<input name="last" maxlength="60" autocomplete="family-name"></label><label>Email<input name="email" type="email" maxlength="120" autocomplete="email"></label><label>Mobile phone<input name="phone" type="tel" required maxlength="20" autocomplete="tel"></label></div>
+  <label>Property address<input name="address" required maxlength="160" autocomplete="street-address"></label>
+  <div class="grid4"><label>City<input name="city" maxlength="60" value="Jacksonville"></label><label>State<input name="state" maxlength="2" value="FL"></label><label>ZIP<input name="zip" maxlength="10" inputmode="numeric"></label></div>
+  <input class="hp" name="company" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <label class="consent"><input type="checkbox" name="consent" value="1"> <span>By checking this box, I agree to receive text messages from Free Property Review (operated by NONI HOLDINGS LLC) at the number provided about my property review, appointment reminders, and follow-ups, including automated messages. Message frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of any purchase. See our <a href="/privacy-policy">Privacy Policy</a> and <a href="/terms-and-conditions">Terms &amp; Conditions</a>.</span></label>
+  <p class="small">The checkbox is optional. If you leave it unchecked, we will only call or email you about your review.</p>
+  <p class="form-msg" role="status" aria-live="polite"></p>
+  <button class="btn btn-gold" type="submit">Send My Free Property Review</button>
+</form>
+<p class="small">After you submit with the box checked, you'll get a text from Free Property Review confirming your request, with STOP and HELP instructions. Questions? Call or text <a href="${tel}">${esc(PHONE)}</a>.</p>
+</div></section>`;
+  return page({ title: 'Text Updates Sign-Up — Free Property Review', desc: 'Request a free Property Review and opt in to text updates from Free Property Review.', url: '/text-signup' }, body);
+}
+
 function bookPage(lead, slots) {
   const body = `<section class="hero hero-sm"><div class="wrap narrow"><h1>Pick a time to talk with William</h1><p class="lead">A free 15-minute call about ${lead.address ? esc(lead.address) : 'your property'}. No obligation — William will walk you through every option.</p></div></section>
 <section class="sec"><div class="wrap narrow"><div class="card" data-book-token="${esc(lead.token)}">
@@ -398,8 +415,8 @@ function notFound() {
 }
 
 function sitemap() {
-  const urls = ['/', '/about-william', '/blog', '/property-solutions-guide', '/privacy-policy', '/terms-and-conditions', ...problems.map(p => '/' + p.slug), ...POSTS.map(p => '/blog/' + p.slug)];
+  const urls = ['/', '/about-william', '/blog', '/property-solutions-guide', '/privacy-policy', '/terms-and-conditions', '/text-signup', ...problems.map(p => '/' + p.slug), ...POSTS.map(p => '/blog/' + p.slug)];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>`;
 }
 
-module.exports = { bookPage, home, problemPage, about, blogIndex, blogPost, guide, legal, notFound, sitemap, problems, posts: () => POSTS, reloadPosts, md };
+module.exports = { textSignup, bookPage, home, problemPage, about, blogIndex, blogPost, guide, legal, notFound, sitemap, problems, posts: () => POSTS, reloadPosts, md };
