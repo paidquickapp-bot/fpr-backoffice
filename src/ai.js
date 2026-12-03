@@ -104,9 +104,16 @@ async function respond({ channel, lead, history, extra = '' }) {
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   if (!msgs.length) msgs.push({ role: 'user', content: '(the person has just connected and has not said anything yet)' });
   try {
-    const text = await callClaude(systemPrompt(channel, lead, slots, extra), msgs.slice(-30), channel === 'voice' ? 300 : 450);
+    const text = await callClaude(systemPrompt(channel, lead, slots, extra), msgs.slice(-30), 1200);
     const out = parseJson(text);
-    if (!out || !out.reply) return { reply: text.replace(/[{}]/g, '').slice(0, 600) || "Sorry, could you say that again?", lead: {}, slots };
+    if (!out || !out.reply) {
+      // Cut-off or malformed JSON: still use the reply sentence if we can find it.
+      const m = text.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+      let reply = '';
+      if (m) { try { reply = JSON.parse('"' + m[1] + '"'); } catch { reply = m[1]; } }
+      if (!reply && !/^\s*[{\[]/.test(text)) reply = text.trim();
+      return { reply: (reply || "Sorry, could you say that again?").slice(0, 600), lead: {}, slots };
+    }
     if (out.book_slot && !slots.some(s => s.iso === out.book_slot) && !crm.openSlots(300).some(s => s.iso === out.book_slot)) out.book_slot = null;
     return { ...out, slots };
   } catch (e) {
