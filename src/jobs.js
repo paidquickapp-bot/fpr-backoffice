@@ -25,6 +25,9 @@ async function runFollowups(now = new Date()) {
 }
 
 function start() {
+  // Seller leads: queued first texts, automatic follow-ups and appointment reminders, every 5 minutes.
+  const { runLeadJobs } = require('./leads');
+  cron.schedule('*/5 * * * *', () => runLeadJobs().catch(e => console.error('lead jobs', e)), { timezone: 'America/New_York' });
   // every hour on the hour, Monday-Friday, 9:00-17:00 Eastern
   cron.schedule('0 9-17 * * 1-5', () => runFollowups().catch(e => console.error('follow-ups', e)), { timezone: 'America/New_York' });
 }

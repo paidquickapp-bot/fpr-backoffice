@@ -146,3 +146,22 @@ table.plain th,table.plain td{text-align:left;padding:9px 8px;border-bottom:1px 
 .signpage .wrap{max-width:900px;margin:0 auto;padding:16px}
 .signhead{display:flex;gap:12px;align-items:center;margin:8px 0 14px}
 .signhead .logo{width:40px;height:40px;border-radius:10px;background:#1f4d3a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+
+/* seller leads */
+.lead-grid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(340px,1.2fr);gap:16px;align-items:start}
+.lead-side{display:flex;flex-direction:column;gap:16px}
+.lead-convo{position:sticky;top:10px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 20px)}
+.convo{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;min-height:200px;max-height:60vh;background:var(--ground);border-radius:12px}
+.convo li{max-width:88%;padding:9px 12px;border-radius:12px;font-size:15px}
+.convo .m-in{background:#fff;border:1px solid var(--line);align-self:flex-start}
+.convo .m-out{background:#E3EEF9;align-self:flex-end}
+.convo .m-internal.m-note{background:#FFF6D6;align-self:stretch;max-width:none}
+.convo .m-sys{align-self:center;font-size:13px;color:var(--muted);background:none;padding:2px 6px;text-align:center}
+.convo .m-call{align-self:stretch;max-width:none}
+.m-head{font-size:12px;color:var(--muted);margin-bottom:3px}
+.m-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.composer{display:flex;flex-direction:column;gap:8px}
+.composer .tab{padding:6px 12px;cursor:pointer}
+.tabs button.tab{cursor:pointer;font:inherit}
+code{background:#EEF2EE;padding:1px 5px;border-radius:5px;font-size:13px;overflow-wrap:anywhere}
+@media (max-width:900px){.lead-grid{grid-template-columns:1fr}.lead-convo{position:static;max-height:none}}

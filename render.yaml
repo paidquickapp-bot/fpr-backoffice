@@ -25,3 +25,18 @@ services:
         value: william@wiwallace.com
       - key: RESEND_API_KEY      # add after freepropertyreview.com is verified in Resend
         sync: false
+      # ---------- website + seller leads + Chad (AI answering) ----------
+      - key: SITE_HOSTS          # which addresses show the public website
+        value: freepropertyreview.com,www.freepropertyreview.com
+      - key: SITE_URL
+        value: https://freepropertyreview.com
+      - key: LEAD_EMAIL_FROM
+        value: William Wallace <william@freepropertyreview.com>
+      - key: ANTHROPIC_API_KEY   # console.anthropic.com → API keys (Chad's brain)
+        sync: false
+      - key: TWILIO_ACCOUNT_SID  # twilio.com console
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER # your business number in Twilio, like +19048344903
+        sync: false

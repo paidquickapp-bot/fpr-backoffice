@@ -24,6 +24,11 @@ module.exports = {
     from: env('EMAIL_FROM', 'William Wallace <offers@freepropertyreview.com>'),
     replyTo: env('EMAIL_REPLY_TO', 'william@wiwallace.com')
   },
+  siteUrl: env('SITE_URL', 'https://freepropertyreview.com').replace(/\/$/, ''),
+  siteHosts: env('SITE_HOSTS', 'freepropertyreview.com,www.freepropertyreview.com').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+  leadEmail: { from: env('LEAD_EMAIL_FROM', 'William Wallace <william@freepropertyreview.com>'), replyTo: env('LEAD_EMAIL_REPLY_TO', env('EMAIL_REPLY_TO', 'william@wiwallace.com')) },
+  ai: { apiKey: env('ANTHROPIC_API_KEY'), model: env('AI_MODEL', 'claude-haiku-5-5'), base: env('AI_BASE', 'https://api.anthropic.com/v1/messages') },
+  twilio: { sid: env('TWILIO_ACCOUNT_SID'), token: env('TWILIO_AUTH_TOKEN'), from: env('TWILIO_PHONE_NUMBER'), voice: env('TWILIO_VOICE', 'Polly.Matthew-Neural') },
   signer: {
     name: 'William Wallace',
     phone: env('SIGNER_PHONE', '803-361-9634'),

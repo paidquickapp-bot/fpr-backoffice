@@ -40,3 +40,15 @@ npm test                             # end-to-end check
 ## Coming next
 - A per-house Cogo proof-of-funds letter pulled from the Cogo portal.
 - An automatic realMLS feed (Spark API) and automatic residency and comps runs.
+
+## Website, seller leads and Chad (added Dec 2026)
+This app now also runs **freepropertyreview.com**, so REI Reply can be turned off.
+
+- **Website:** every page from the old site (home, About William, the free guide, 16 problem pages, 23 blog posts, privacy and terms) with the same look. Visits to `freepropertyreview.com` or `www` show the site; the back-office address keeps showing the back office. Preview it from the back office with `/?site=1` (`/?site=0` to go back).
+- **Property Problem Solver:** the same 6 steps, the options report, the contact form with text consent, then the seller can book a call on the spot.
+- **Leads:** every form, guide request, chat, text and call becomes a lead with the full conversation, where they came from (`?utm_source=tiktok` etc.), stage, notes, to-dos and booked calls. One click sends a lead to the offer system.
+- **Chad (AI answering):** answers the website chat, texts and phone calls 24/7, books calls into your open hours, texts William alerts, and follows up with quiet leads. Settings, a test box and the Twilio webhook addresses are under **Chad (AI)**.
+- **Blog:** write new posts under **Blog**.
+
+Extra settings on Render: `ANTHROPIC_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` (see `.env.example`).
+Switching the domain: in Render → Settings → Custom Domains add `freepropertyreview.com` and `www.freepropertyreview.com`, then change the DNS records at your domain company to what Render shows.

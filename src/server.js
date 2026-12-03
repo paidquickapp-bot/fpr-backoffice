@@ -49,6 +49,12 @@ app.use((req, res, next) => {
 });
 app.use(cookieSession({ name: 'fpr_sess', keys: [config.sessionSecret], maxAge: 12 * 60 * 60 * 1000, sameSite: 'lax', httpOnly: true, secure: config.production }));
 
+// ---------- public website (freepropertyreview.com) + lead capture + Chad (AI answering) ----------
+const site = require('./site/router');
+const leads = require('./leads');
+app.use(site.router());
+leads.publicRoutes(app);
+
 const ok = (res, data = {}) => res.json({ ok: true, ...data });
 const bad = (res, msg, code = 400) => res.status(code).json({ ok: false, error: msg });
 const str = (v, max = 2000) => (v == null ? '' : String(v).trim().slice(0, max));
@@ -238,6 +244,7 @@ app.post('/api/public/sign/:token/forward', express.json({ limit: '20kb' }), asy
 
 app.use(requireAuth);
 app.use(express.static(path.join(__dirname, '..', 'public'), fresh));
+leads.privateRoutes(app);
 
 // ---------- helpers ----------
 function baseUrl(req) { return config.appUrl.includes('localhost') && req ? `${req.protocol}://${req.get('host')}` : config.appUrl; }
@@ -763,6 +770,7 @@ app.use((err, req, res, next) => { console.error(err); bad(res, 'Something went 
 })().catch(e => console.error('co-broker template', e));
 
 jobs.start();
+site.cacheImages().catch(() => {});
 setTimeout(() => rentals.checkPending(), 5000);
 // One-time: Resend reported this address as not found (Nov 30) before tracking existed.
 try {
