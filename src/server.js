@@ -52,6 +52,8 @@ app.use(cookieSession({ name: 'fpr_sess', keys: [config.sessionSecret], maxAge: 
 // ---------- public website (freepropertyreview.com) + lead capture + Chad (AI answering) ----------
 const site = require('./site/router');
 const leads = require('./leads');
+// Health check first: Render calls it with the custom-domain host, which the site router would otherwise answer with a 404.
+app.get('/health', (req, res) => res.json({ ok: true }));
 app.use(site.router());
 leads.publicRoutes(app);
 
@@ -74,7 +76,6 @@ function requireAuth(req, res, next) {
 }
 
 // ---------- public ----------
-app.get('/health', (req, res) => res.json({ ok: true }));
 app.get('/api/setup-status', (req, res) => res.json({ ok: true, setup: !adminHash, email: config.admin.email }));
 app.post('/api/setup', express.json({ limit: '10kb' }), (req, res) => {
   if (limited('setup:' + req.ip, 10, 15 * 60 * 1000)) return bad(res, 'Too many attempts. Try again in 15 minutes.', 429);
