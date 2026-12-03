@@ -74,7 +74,8 @@ function router() {
   r.get('/blog/:slug', (req, res) => { const p = R.posts().find(x => x.slug === req.params.slug); p ? send(res, R.blogPost(p)) : send(res, R.notFound(), 404); });
   r.get('/property-solutions-guide', (req, res) => send(res, R.guide()));
   r.get('/privacy-policy', (req, res) => send(res, R.legal('privacy')));
-  r.get('/terms-of-use', (req, res) => send(res, R.legal('terms')));
+  r.get('/terms-and-conditions', (req, res) => send(res, R.legal('terms')));
+  r.get('/terms-of-use', (req, res) => res.redirect(301, '/terms-and-conditions'));
   for (const p of R.problems) r.get('/' + p.slug, (req, res) => send(res, R.problemPage(p)));
   // Old REI Reply style addresses with a trailing slash
   r.get(/^\/(.+)\/$/, (req, res) => res.redirect(301, '/' + req.params[0]));

@@ -108,7 +108,7 @@ function footer() {
     ${col('Free Property Review', [['/blog', 'Property Solutions Blog'], ['/about-william', 'About William'], ['/property-solutions-guide', 'Free Solutions Guide'], [tel, esc(PHONE)]])}
   </div>
   <div class="foot-legal">
-    <p>© ${new Date().getFullYear()} Free Property Review · Jacksonville, FL · All property reviews are free with no obligation. <a href="/privacy-policy">Privacy Policy</a> · <a href="/terms-of-use">Terms of Use</a></p>
+    <p>© ${new Date().getFullYear()} Free Property Review · Jacksonville, FL · All property reviews are free with no obligation. <a href="/privacy-policy">Privacy Policy</a> · <a href="/terms-and-conditions">Terms &amp; Conditions</a></p>
     <p><strong>William Wallace, REALTOR® | Dalton Wade Realty | ${esc(PHONE)}</strong></p>
     <p>${esc(DISCLOSURE)}</p>
   </div>
@@ -364,7 +364,7 @@ ${solverBlock()}`;
 
 function legal(kind) {
   const privacy = kind === 'privacy';
-  const body = `<section class="hero hero-sm"><div class="wrap narrow"><h1>${privacy ? 'Privacy Policy' : 'Terms of Use'}</h1><p class="lead">Last updated December 3, 2026</p></div></section>
+  const body = `<section class="hero hero-sm"><div class="wrap narrow"><h1>${privacy ? 'Privacy Policy' : 'Terms &amp; Conditions'}</h1><p class="lead">Last updated December 3, 2026</p></div></section>
 <section class="sec"><div class="wrap narrow prose">${privacy ? `
 <p>Free Property Review, operated by NONI HOLDINGS LLC ("we", "us"), runs freepropertyreview.com. This policy explains what we collect and how we use it.</p>
 <h2>What we collect</h2><p>Information you give us — your name, email, phone number, property address, and answers to the Property Problem Solver — plus messages you send by chat, text, email, or phone. We also record basic visit information such as the page you came from and the campaign link you clicked, so we know which of our posts and ads help homeowners find us.</p>
@@ -372,15 +372,15 @@ function legal(kind) {
 <h2>Text messages</h2><p>If you check the consent box, we may send calls and text messages about your property review, including automated messages. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of any purchase. <strong>We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes.</strong> Text-messaging opt-in data and consent will not be shared with any third parties or affiliates.</p>
 <h2>Sharing</h2><p>We share information only with the service providers that help us run the business (for example, our email, phone, and hosting providers), with Dalton Wade Realty when William represents you as an agent, or when the law requires it. We never sell your information.</p>
 <h2>Your choices</h2><p>You can ask us to update or delete your information, or stop contacting you, at any time: call or text ${esc(PHONE)} or reply to any email.</p>` : `
-<p>By using freepropertyreview.com you agree to these terms.</p>
+<p>freepropertyreview.com is operated by NONI HOLDINGS LLC, doing business as Free Property Review. By using this site you agree to these terms.</p>
 <h2>No obligation</h2><p>Property reviews are free. Nothing on this site is an offer to buy your property or a promise of any result. Any offer, funding, partnership, or listing agreement happens only in a separate written agreement.</p>
 <h2>Not legal, tax, or financial advice</h2><p>Articles and the Property Problem Solver give general information. Talk with an attorney, tax professional, or HUD-approved housing counselor about your specific situation.</p>
 <h2>Licensing</h2><p>${esc(DISCLOSURE)}</p>
 <h2>Funding</h2><p>Repair Funding and the Repair &amp; Profit Partnership are subject to terms and qualifications and are generally available for non-owner-occupied properties.</p>
-<h2>Text messaging (SMS) terms</h2><p><strong>Program:</strong> Free Property Review text messages, operated by NONI HOLDINGS LLC. If you check the consent box on our Property Review form, or text us first, we may text you about your property review, appointment reminders, and follow-ups. Messages may be sent by an automated system. <strong>Message frequency varies</strong> (usually a few messages per review). <strong>Message and data rates may apply.</strong> Consent is not a condition of any purchase.</p><p><strong>To stop:</strong> reply <strong>STOP</strong> at any time and you will get one final confirmation and no further texts. <strong>For help:</strong> reply <strong>HELP</strong>, call ${esc(PHONE)}, or email william@wiwallace.com. Carriers are not liable for delayed or undelivered messages. We do not sell or share your phone number or text-messaging opt-in with third parties or affiliates for their marketing. See our <a href="/privacy-policy">Privacy Policy</a>.</p>
+<h2>SMS Terms</h2><p><strong>Program:</strong> Free Property Review text messages, operated by NONI HOLDINGS LLC. If you check the consent box on our Property Review form, or text us first, we may text you about your property review, appointment reminders, and follow-ups. Messages may be sent by an automated system. <strong>Message frequency varies</strong> (usually a few messages per review). <strong>Message and data rates may apply.</strong> Consent is not a condition of any purchase.</p><p><strong>To stop:</strong> reply <strong>STOP</strong> at any time and you will get one final confirmation and no further texts. <strong>For help:</strong> reply <strong>HELP</strong>, call ${esc(PHONE)}, or email william@wiwallace.com. Carriers are not liable for delayed or undelivered messages. We do not sell or share your phone number or text-messaging opt-in with third parties or affiliates for their marketing. See our <a href="/privacy-policy">Privacy Policy</a>.</p>
 <h2>AI assistant</h2><p>Our website chat, phone line, and text messages may be answered by an AI assistant. It can make mistakes; William confirms every number and every option personally.</p>
 <h2>Contact</h2><p>Call or text ${esc(PHONE)}.</p>`}</div></section>`;
-  return page({ title: (privacy ? 'Privacy Policy' : 'Terms of Use') + ' — Free Property Review', desc: 'Free Property Review ' + (privacy ? 'privacy policy' : 'terms of use') + '.', url: privacy ? '/privacy-policy' : '/terms-of-use' }, body);
+  return page({ title: (privacy ? 'Privacy Policy' : 'Terms & Conditions') + ' — Free Property Review', desc: 'Free Property Review ' + (privacy ? 'privacy policy' : 'terms and conditions') + '.', url: privacy ? '/privacy-policy' : '/terms-and-conditions' }, body);
 }
 
 function bookPage(lead, slots) {
@@ -398,7 +398,7 @@ function notFound() {
 }
 
 function sitemap() {
-  const urls = ['/', '/about-william', '/blog', '/property-solutions-guide', '/privacy-policy', '/terms-of-use', ...problems.map(p => '/' + p.slug), ...POSTS.map(p => '/blog/' + p.slug)];
+  const urls = ['/', '/about-william', '/blog', '/property-solutions-guide', '/privacy-policy', '/terms-and-conditions', ...problems.map(p => '/' + p.slug), ...POSTS.map(p => '/blog/' + p.slug)];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>`;
 }
 

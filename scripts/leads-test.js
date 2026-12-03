@@ -15,7 +15,7 @@ const get = p => fetch(base + p, { headers: { cookie } }).then(r => r.json());
   await new Promise(r => { srv.stdout.on('data', d => { if (String(d).includes('back office on')) r(); }); setTimeout(r, 8000); });
   try {
     // website
-    for (const p of ['/', '/vacant-house', '/out-of-state-owner', '/about-william', '/blog', '/blog/what-is-arv-and-why-it-matters', '/property-solutions-guide', '/privacy-policy', '/terms-of-use', '/sitemap.xml', '/robots.txt'])
+    for (const p of ['/', '/vacant-house', '/out-of-state-owner', '/about-william', '/blog', '/blog/what-is-arv-and-why-it-matters', '/property-solutions-guide', '/privacy-policy', '/terms-and-conditions', '/sitemap.xml', '/robots.txt'])
       check(`site page ${p}`, (await site(p)).status === 200);
     const home = await (await site('/')).text();
     check('home has the hero, solver and chat', home.includes('only option.') && home.includes('id="solver"') && home.includes('chat-root'));
