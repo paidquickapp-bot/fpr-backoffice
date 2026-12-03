@@ -436,7 +436,7 @@ function privateRoutes(app) {
     const history = (Array.isArray(req.body?.history) ? req.body.history : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: str(m.content, 800) }));
     const channel = ['voice', 'sms', 'chat'].includes(req.body?.channel) ? req.body.channel : 'chat';
     const out = await ai.respond({ channel, lead: null, history, extra: '(This is William testing you. Do not actually book.)' });
-    ok(res, { reply: out.reply, ai: ai.enabled(), details: { lead: out.lead, book_slot: out.book_slot, transfer: out.transfer_to_william, notify: out.notify_william, note: out.note_for_william } });
+    ok(res, { reply: out.reply, ai: ai.enabled(), error: out.error || null, details: { lead: out.lead, book_slot: out.book_slot, transfer: out.transfer_to_william, notify: out.notify_william, note: out.note_for_william } });
   });
 }
 
