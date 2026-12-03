@@ -32,7 +32,7 @@ p{margin:0 0 1em} a{color:var(--gold-2)} img{max-width:100%;display:block}
 .topline a{color:#D9DEE6;text-decoration:none}.topline a:hover{color:var(--gold)}
 .site-head{background:var(--navy);border-bottom:1px solid rgba(255,255,255,.06);position:sticky;top:0;z-index:40}
 .site-head .wrap{display:flex;align-items:center;gap:26px;padding-top:10px;padding-bottom:10px}
-.logo img{width:150px;height:auto}
+.logo img{width:190px;height:auto}
 .site-head nav{display:flex;gap:4px;flex:1}
 .site-head nav a{color:#E8ECF2;text-decoration:none;font-size:15px;font-weight:500;padding:8px 10px}
 .site-head nav a:hover,.site-head nav a[aria-current]{color:var(--gold)}
@@ -142,7 +142,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold);outline:none;bo
 .done{text-align:center;padding:10px}.done .big{font-size:46px;color:var(--gold)}
 
 /* footer */
-.site-foot{background:var(--navy-3);color:#AEB8C5;padding:64px 0 30px;font-size:15px}
+.site-foot{background:var(--navy);color:#AEB8C5;padding:64px 0 30px;font-size:15px}
 .foot-grid{display:grid;grid-template-columns:1.6fr repeat(4,1fr);gap:28px}
 .foot-grid h4{color:#fff;font:600 15px var(--body);margin-bottom:12px}
 .foot-grid a{display:block;color:#AEB8C5;text-decoration:none;margin-bottom:7px}.foot-grid a:hover{color:var(--gold)}

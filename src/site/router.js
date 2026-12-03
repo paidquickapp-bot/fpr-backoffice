@@ -50,6 +50,8 @@ function router() {
   r.use('/site-assets', express.static(path.join(__dirname, 'assets'), { maxAge: '7d' }));
   r.get('/img/:name', async (req, res) => {
     const name = path.basename(req.params.name);
+    const bundled = path.join(__dirname, 'assets', 'img', name);
+    if (fs.existsSync(bundled)) return res.set('Cache-Control', 'public, max-age=604800').sendFile(bundled);
     const file = path.join(IMG_DIR, name);
     if (!fs.existsSync(file) && IMAGES[name]) await cacheImages();
     if (!fs.existsSync(file)) return IMAGES[name] ? res.redirect(IMAGES[name]) : res.status(404).end();
