@@ -67,7 +67,7 @@ const DEFAULTS = {
   speedToLead: true,
   followups: true,
   followupSteps: [
-    { day: 1, channel: 'sms', text: "Hi {first}, it's Chad with Free Property Review. Did you still want William to run the numbers on {address}? Just reply here, or pick a time to talk: {link}" },
+    { day: 1, channel: 'sms', text: "Hi {first}, it's Chad with Free Property Review. Did you still want William to run the numbers on {address}? Just reply here, or pick a time to talk: {link} Reply STOP to opt out." },
     { day: 3, channel: 'email', subject: 'Your options for {address}', text: "Hi {first},\n\nThanks again for asking about {address}. Selling isn't your only option — depending on the house, your equity and your timeline, you may be able to sell as-is, get the repairs funded, partner on a renovation, list it on the MLS, or keep it.\n\nWilliam would be glad to walk you through the numbers on a free 15-minute call. Pick a time that works for you:\n{link}\n\nOr just reply to this email.\n\nWilliam Wallace\nFree Property Review · (904) 822-5506" },
     { day: 7, channel: 'sms', text: "Hi {first}, checking in from Free Property Review. Any questions about {address}? Happy to help, no pressure. Reply STOP to opt out." },
     { day: 14, channel: 'email', subject: 'Still here if you need us', text: "Hi {first},\n\nJust checking in. If anything has changed with {address} — repairs, tenants, payments, timing — we're here to help, and the review is still free.\n\nPick a time to talk: {link}\n\nWilliam Wallace\nFree Property Review · (904) 822-5506" },
