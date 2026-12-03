@@ -104,7 +104,7 @@
       } else if (step === 7) {
         h = '<div class="done"><div class="big">✓</div><h3>Got it, ' + esc(lead.first) + '! Your Property Review is in.</h3><p>William will look over the numbers for ' + esc(lead.address) + ' and reach out' + (lead.texting ? ' — you\'ll get a text from us in a minute to confirm a few details.' : '.') + '</p>' +
           (lead.slots && lead.slots.length ? '<h4>Want to pick a time to talk with William now?</h4><p class="small">Free 15-minute call. Pick what works for you:</p><div class="slots">' + lead.slots.map(function (s) { return '<button type="button" class="slot" data-slot="' + esc(s.iso) + '">' + esc(s.label) + '</button>'; }).join('') + '</div><p class="form-msg" role="status" aria-live="polite"></p>' : '') +
-          '<p class="small">Questions now? Call or text <a href="tel:+19048344903">(904) 834-4903</a> or use the chat button.</p></div>';
+          '<p class="small">Questions now? Call or text <a href="tel:+19048225506">(904) 822-5506</a> or use the chat button.</p></div>';
       } else if (step === 8) {
         h = '<div class="done"><div class="big">📅</div><h3>You\'re booked!</h3><p>' + esc(lead.booked) + '. William will call you at the number you gave us. We\'ll send a reminder.</p></div>';
       }
@@ -191,7 +191,7 @@
       var typing = add('bot typing', 'Chad is typing…', false);
       post('/api/public/chat', { sid: sid, text: t, page: location.pathname, src: src(), vid: vid }).then(function (r) {
         typing.remove();
-        add('bot', r.ok ? r.reply : (r.error || 'Sorry — I had trouble there. You can call or text (904) 834-4903.'));
+        add('bot', r.ok ? r.reply : (r.error || 'Sorry — I had trouble there. You can call or text (904) 822-5506.'));
       });
     });
     if (/[?&]chat=1/.test(location.search)) open();

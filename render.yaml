@@ -38,5 +38,5 @@ services:
         sync: false
       - key: TWILIO_AUTH_TOKEN
         sync: false
-      - key: TWILIO_PHONE_NUMBER # your business number in Twilio, like +19048344903
+      - key: TWILIO_PHONE_NUMBER # your business number in Twilio, like +19048225506
         sync: false

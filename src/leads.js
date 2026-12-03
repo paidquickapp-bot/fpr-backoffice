@@ -35,13 +35,13 @@ async function welcome(lead) {
     await textSoon(lead, r.reply || `Hi ${lead.first || 'there'}, it's Chad with Free Property Review. William got your Property Review for ${lead.address || 'your property'}. What's the biggest thing you'd like solved? Reply STOP to opt out.`);
   }
   if (lead.email) {
-    await msg.sendEmail(lead.email, 'We got your Free Property Review', `Hi ${lead.first || 'there'},\n\nThanks for requesting your Free Property Review${lead.address ? ` for ${lead.address}` : ''}. William Wallace will personally look over your answers and reach out.\n\nWant to talk sooner? Pick a time for a free 15-minute call:\n${config.siteUrl}/book/${lead.token}\n\nOr call or text (904) 834-4903.\n\nWilliam Wallace\nFree Property Review · Jacksonville, FL\n\nWilliam is a licensed Florida real estate sales associate with Dalton Wade Realty, and a local investor. Any purchase by Free Property Review is a principal investment, not a brokerage service.`, { leadId: lead.id });
+    await msg.sendEmail(lead.email, 'We got your Free Property Review', `Hi ${lead.first || 'there'},\n\nThanks for requesting your Free Property Review${lead.address ? ` for ${lead.address}` : ''}. William Wallace will personally look over your answers and reach out.\n\nWant to talk sooner? Pick a time for a free 15-minute call:\n${config.siteUrl}/book/${lead.token}\n\nOr call or text (904) 822-5506.\n\nWilliam Wallace\nFree Property Review · Jacksonville, FL\n\nWilliam is a licensed Florida real estate sales associate with Dalton Wade Realty, and a local investor. Any purchase by Free Property Review is a principal investment, not a brokerage service.`, { leadId: lead.id });
   }
 }
 
 async function confirmBooking(lead, label) {
   if (lead.phone && lead.consent_sms) await msg.sendSms(lead.phone, `You're booked: a free call with William Wallace of Free Property Review on ${label}. He'll call you at this number. Need to change it? Just reply here.`, { leadId: lead.id });
-  if (lead.email) await msg.sendEmail(lead.email, `Your call with William — ${label}`, `Hi ${lead.first || 'there'},\n\nYou're booked for a free call with William Wallace on ${label}. He'll call you at ${crm.prettyPhone(lead.phone) || 'the number you gave us'}.\n\nNeed to change the time? Reply to this email or text (904) 834-4903.\n\nFree Property Review · Jacksonville, FL`, { leadId: lead.id });
+  if (lead.email) await msg.sendEmail(lead.email, `Your call with William — ${label}`, `Hi ${lead.first || 'there'},\n\nYou're booked for a free call with William Wallace on ${label}. He'll call you at ${crm.prettyPhone(lead.phone) || 'the number you gave us'}.\n\nNeed to change the time? Reply to this email or text (904) 822-5506.\n\nFree Property Review · Jacksonville, FL`, { leadId: lead.id });
   await msg.notifyWilliam(`Call booked: ${crm.leadName(lead)}`, `${label}\n${lead.address || ''} ${lead.problem ? '· ' + lead.problem : ''}\n${crm.prettyPhone(lead.phone)}`, lead);
 }
 
@@ -72,7 +72,7 @@ function publicRoutes(app) {
 
   // ---------- Property Problem Solver submitted ----------
   app.post('/api/public/review', json, async (req, res) => {
-    if (limited('review:' + req.ip, 8, 36e5)) return bad(res, 'Too many requests. Please call or text (904) 834-4903.', 429);
+    if (limited('review:' + req.ip, 8, 36e5)) return bad(res, 'Too many requests. Please call or text (904) 822-5506.', 429);
     const b = req.body || {};
     if (b.company) return ok(res, { token: 'x', slots: [] }); // bot trap
     if (!str(b.first)) return bad(res, 'Please enter your first name.');
@@ -97,7 +97,7 @@ function publicRoutes(app) {
   app.post('/api/public/book', json, async (req, res) => {
     if (limited('book:' + req.ip, 10, 36e5)) return bad(res, 'Too many requests.', 429);
     const l = db.prepare('SELECT * FROM leads WHERE token=?').get(str(req.body?.token, 64));
-    if (!l) return bad(res, 'We could not find your review. Please call or text (904) 834-4903.', 404);
+    if (!l) return bad(res, 'We could not find your review. Please call or text (904) 822-5506.', 404);
     const r = crm.book(l.id, str(req.body?.iso, 40), 'website');
     if (!r.ok) return bad(res, r.error, 409);
     ok(res, { label: r.label });
@@ -121,7 +121,7 @@ function publicRoutes(app) {
 
   // ---------- website chat with Chad ----------
   app.post('/api/public/chat', json, async (req, res) => {
-    if (limited('chat:' + req.ip, 40, 36e5)) return bad(res, "You've sent a lot of messages. Please call or text (904) 834-4903.", 429);
+    if (limited('chat:' + req.ip, 40, 36e5)) return bad(res, "You've sent a lot of messages. Please call or text (904) 822-5506.", 429);
     const sid = str(req.body?.sid, 60), text = str(req.body?.text, 800);
     if (!sid || !text) return bad(res, 'Please type a message.');
     let sess = db.prepare('SELECT * FROM chat_sessions WHERE sid=?').get(sid);
@@ -168,7 +168,7 @@ function publicRoutes(app) {
     }
     if (/^\s*(start|unstop|yes)\s*$/i.test(body) && lead.dnc) { crm.touch(lead.id, { dnc: 0, stage: 'New', consent_sms: 1 }); crm.sysNote(lead.id, 'Texted START. Opted back in.'); }
     if (/^\s*help\s*$/i.test(body)) {
-      const t = 'Free Property Review, Jacksonville FL. Call or text (904) 834-4903 or visit freepropertyreview.com. Msg & data rates may apply. Reply STOP to opt out.';
+      const t = 'Free Property Review, Jacksonville FL. Call or text (904) 822-5506 or visit freepropertyreview.com. Msg & data rates may apply. Reply STOP to opt out.';
       crm.addMessage(lead.id, 'sms', 'out', 'system', t); return res.send(msg.twiml(`<Message>${msg.esc(t)}</Message>`));
     }
     crm.touch(lead.id, { consent_sms: 1 }); // they texted us first

@@ -1,5 +1,5 @@
 // Shared content for the public site (copied from freepropertyreview.com, Dec 3, 2026).
-const PHONE = process.env.SITE_PHONE || '(904) 834-4903';
+const PHONE = process.env.SITE_PHONE || '(904) 822-5506';
 const phoneDigits = () => '+1' + PHONE.replace(/\D/g, '').slice(-10);
 
 // Images: served from our own server. On first start the server copies them from the

@@ -8,7 +8,7 @@ ABOUT THE BUSINESS
 - Free Property Review (freepropertyreview.com), Jacksonville, Florida. Serves Jacksonville and about 50 miles around: Duval, Clay, St. Johns, Nassau, Baker and Putnam counties.
 - Owner: William Wallace. He is a licensed Florida real estate sales associate with Dalton Wade Realty AND a local investor.
 - Positioning: "Selling isn't your only option." We fix the property problem; we are not just another "we buy houses" company.
-- Phone (call or text): (904) 834-4903. Property reviews are free, no obligation.
+- Phone (call or text): (904) 822-5506. Property reviews are free, no obligation.
 - Problems we help with: vacant house, major repairs, inherited/probate, can't afford repairs, problem tenant, behind on mortgage/foreclosure, property tax problems/tax liens, code violations, need to sell fast, want to keep the house, sell as-is, divorce, relocating, fire damage, water damage/mold, out-of-state owner.
 
 THE FIVE OPTIONS
