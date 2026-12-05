@@ -772,6 +772,7 @@ app.use((err, req, res, next) => { console.error(err); bad(res, 'Something went 
 
 jobs.start();
 site.cacheImages().catch(() => {});
+require('./voice-demo').makeMissing();
 setTimeout(() => rentals.checkPending(), 5000);
 // One-time: Resend reported this address as not found (Nov 30) before tracking existed.
 try {

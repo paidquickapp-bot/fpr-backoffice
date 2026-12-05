@@ -105,6 +105,7 @@ async function act(lead, out, channel) {
 }
 
 function publicRoutes(app) {
+  require('./voice-demo').routes(app, form);
   // ---------- website visits ----------
   app.post('/api/public/pv', express.json({ limit: '4kb', type: '*/*' }), (req, res) => {
     if (limited('pv:' + req.ip, 120, 6e5)) return res.status(204).end();
@@ -250,6 +251,7 @@ function publicRoutes(app) {
     if (!msg.validTwilio(req)) return res.status(403).send('Forbidden');
     res.type('text/xml');
     const from = crm.normPhone(req.body.From), sid = str(req.body.CallSid, 64);
+    if (from && from === crm.normPhone(config.twilio.from)) return res.send(msg.twiml('<Pause length="40"/><Hangup/>')); // our own voice-demo call
     const s = crm.settings();
     const { lead } = from ? crm.findOrCreate({ phone: from, origin: 'Call' }) : { lead: null };
     db.prepare('INSERT OR IGNORE INTO calls (sid, lead_id, from_number) VALUES (?,?,?)').run(sid, lead?.id || null, from);
