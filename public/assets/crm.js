@@ -7,12 +7,14 @@
   const name = l => [l.first, l.last].filter(Boolean).join(' ') || phone(l.phone) || l.email || 'Unknown';
   const STAGE_TONE = { 'New': 'GO', 'Contacted': 'CHECK', 'Talking': 'CHECK', 'Appointment set': 'GO', 'Do not contact': 'PASS', 'Not interested': 'muted', 'Nurture': 'muted', 'Closed': 'GO' };
   const stageBadge = s => `<span class="badge ${STAGE_TONE[s] || 'muted'}">${esc(s)}</span>`;
+  const SCORE_TONE = { Hot: 'PASS', Warm: 'CHECK', Cold: 'muted' };
+  const scoreBadge = s => s ? `<span class="badge ${SCORE_TONE[s] || 'muted'}">${esc(s)}</span>` : '';
   const CH = { sms: 'Text', chat: 'Chat', call: 'Call', email: 'Email', note: 'Note', system: '' };
 
   // ---------- Leads list + dashboard ----------
   async function leadsView(arg = 'open') {
     const [view_, q] = decodeURIComponent(arg || 'open').split('~');
-    const [s, j] = await Promise.all([api('/api/crm/summary'), api(`/api/leads?view=${view_ === 'all' ? '' : view_}${view_.startsWith('stage:') ? '&stage=' + encodeURIComponent(view_.slice(6)) : ''}${q ? '&q=' + encodeURIComponent(q) : ''}`)]);
+    const [s, j] = await Promise.all([api('/api/crm/summary'), api(`/api/leads?view=${view_ === 'all' ? '' : view_}${view_.startsWith('stage:') ? '&stage=' + encodeURIComponent(view_.slice(6)) : ''}${view_.startsWith('score:') ? '&score=' + encodeURIComponent(view_.slice(6)) : ''}${q ? '&q=' + encodeURIComponent(q) : ''}`)]);
     const tab = (k, label) => `<a class="tab ${view_ === k ? 'on' : ''}" href="#/leads/${encodeURIComponent(k)}">${label}</a>`;
     const setupMissing = [!s.ai && 'Chad is in basic mode (add ANTHROPIC_API_KEY for full AI)', s.sms !== 'live' && 'Texts and calls are not connected yet (add your Twilio keys)', s.email !== 'live' && 'Email is in test mode'].filter(Boolean);
     view.innerHTML = `
@@ -36,14 +38,16 @@
       </div>
       <div class="card">
         <div class="row"><div class="tabs">${tab('unread', 'New messages')}${tab('open', 'Open')}${tab('all', 'All')}</div><span class="spacer"></span>
+          <select id="scoreSel" aria-label="Filter by score"><option value="">Hot / Warm / Cold…</option>${j.scores.map(x => `<option value="${x}" ${view_ === 'score:' + x ? 'selected' : ''}>${esc(x)}${j.scoreCounts[x] ? ' (' + j.scoreCounts[x] + ')' : ''}</option>`).join('')}</select>
           <select id="stageSel" aria-label="Filter by stage"><option value="">Stage…</option>${j.stages.map(x => `<option ${view_ === 'stage:' + x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
           <input type="text" id="q" placeholder="Search name, phone, address" value="${esc(q || '')}" style="min-width:220px"></div>
-        <div style="overflow-x:auto;margin-top:12px">${j.leads.length ? `<table class="plain"><tr><th>Who</th><th>Property</th><th>Stage</th><th>From</th><th>Last message</th><th>Updated</th></tr>
+        <div style="overflow-x:auto;margin-top:12px">${j.leads.length ? `<table class="plain"><tr><th>Who</th><th>Property</th><th>Score</th><th>Stage</th><th>From</th><th>Last message</th><th>Updated</th></tr>
           ${j.leads.map(l => `<tr style="cursor:pointer" data-go="${l.id}"><td><a href="#/lead/${l.id}"><strong>${esc(name(l))}</strong></a>${l.unread ? ` <span class="badge GO">${l.unread} new</span>` : ''}<br><small class="muted">${esc(phone(l.phone))}</small></td>
-          <td>${esc(l.address || '—')}<br><small class="muted">${esc(l.problem || '')}</small></td><td>${stageBadge(l.stage)}</td><td>${esc(l.origin)}${l.source ? `<br><small class="muted">${esc(l.source)}</small>` : ''}</td>
+          <td>${esc(l.address || '—')}<br><small class="muted">${esc(l.problem || '')}</small></td><td>${scoreBadge(l.score) || '<small class="muted">—</small>'}</td><td>${stageBadge(l.stage)}</td><td>${esc(l.origin)}${l.source || l.heard_from ? `<br><small class="muted">${esc(l.heard_from || l.source)}</small>` : ''}</td>
           <td><small>${esc((l.last_msg || '').slice(0, 90))}</small></td><td><small>${esc(ago(l.updated_at))}</small></td></tr>`).join('')}</table>` : '<p class="note">No leads here yet.</p>'}</div>
       </div>`;
     view.querySelectorAll('[data-go]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a')) location.hash = '#/lead/' + tr.dataset.go; }));
+    $('#scoreSel').onchange = e => { location.hash = '#/leads/' + encodeURIComponent(e.target.value ? 'score:' + e.target.value : 'all'); };
     $('#stageSel').onchange = e => { location.hash = '#/leads/' + encodeURIComponent(e.target.value ? 'stage:' + e.target.value : 'all'); };
     $('#q').onkeydown = e => { if (e.key === 'Enter') location.hash = '#/leads/' + encodeURIComponent('all~' + e.target.value.trim()); };
     $('#newLead').onclick = () => newLeadForm();
@@ -71,18 +75,21 @@
       return `<li class="m-${m.direction} m-${m.channel}"><div class="m-head"><strong>${esc(who)}</strong> · ${esc(CH[m.channel] || 'Website')} · ${esc(when(m.at))}${meta.mode === 'simulated' ? ' · <em>test mode, not sent</em>' : ''}${meta.error ? ` · <span class="error">not sent: ${esc(meta.error)}</span>` : ''}</div><div class="m-body">${esc(m.body)}</div></li>`;
     }).join('');
     view.innerHTML = `
-      <div class="dealhead"><a href="#/leads">← All leads</a><h1>${esc(name(l))}</h1>${stageBadge(l.stage)}${l.dnc ? '<span class="badge PASS">Do not contact</span>' : ''}<span class="spacer"></span>
+      <div class="dealhead"><a href="#/leads">← All leads</a><h1>${esc(name(l))}</h1>${scoreBadge(l.score)}${stageBadge(l.stage)}${l.dnc ? '<span class="badge PASS">Do not contact</span>' : ''}<span class="spacer"></span>
         ${l.phone ? `<a class="btn btn-g" href="tel:${esc(l.phone)}">Call ${esc(phone(l.phone))}</a>` : ''}
         ${l.deal_id ? `<a class="btn btn-d" href="#/deal/${l.deal_id}">Open house in offer system</a>` : `<button class="btn btn-d" id="toDeal" type="button">Send to offer system</button>`}</div>
       <div class="lead-grid">
         <div class="lead-side">
           <div class="card">
             <div class="field"><label for="l_stage">Stage</label><select id="l_stage" data-k="stage">${j.stages.map(s => `<option ${s === l.stage ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+            <div class="fields" style="margin-top:10px"><div class="field"><label for="l_score">Score</label><select id="l_score" data-k="score"><option value="">Not scored</option>${j.scores.map(s => `<option ${s === l.score ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+              <div class="field"><label for="l_topic">Their situation (website page)</label><select id="l_topic" data-k="topic"><option value="">—</option>${Object.entries(j.topics).map(([k, v]) => `<option value="${esc(k)}" ${k === l.topic ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div></div>
             <div class="row" style="margin-top:10px"><label class="row" style="gap:8px"><input type="checkbox" class="check" id="l_ai" ${l.ai_paused ? '' : 'checked'}> Chad answers this person</label></div>
             <p class="note">Turn off when you want to take over the conversation yourself.</p>
             <div class="fields" style="margin-top:10px">${field('first', 'First')}${field('last', 'Last')}${field('phone', 'Phone')}${field('email', 'Email', 'email')}</div>
             <div class="fields" style="margin-top:10px">${field('address', 'Property address')}${field('city', 'City')}${field('zip', 'ZIP')}${field('problem', 'Problem')}</div>
             <div class="fields" style="margin-top:10px">${field('condition', 'Condition')}${field('occupancy', 'Who lives there')}${field('timeline', 'Timeline')}${field('goal', 'Goal')}${field('value_est', 'Value (their guess)')}${field('mortgage_est', 'Owed')}</div>
+            <div class="fields" style="margin-top:10px">${field('decision_makers', 'On title / decides')}${field('heard_from', 'Heard about us')}</div>
             <div class="field" style="margin-top:10px"><label for="l_notes">Notes</label><textarea id="l_notes" data-k="notes">${esc(l.notes || '')}</textarea></div>
             <div class="row" style="margin-top:10px"><label class="row" style="gap:8px"><input type="checkbox" class="check" id="l_consent" ${l.consent_sms ? 'checked' : ''}> OK to text</label><label class="row" style="gap:8px"><input type="checkbox" class="check" id="l_dnc" ${l.dnc ? 'checked' : ''}> Do not contact</label></div>
             <dl class="kv" style="margin-top:12px"><dt>Came from</dt><dd>${esc(l.origin)}${l.source ? ' · ' + esc(l.source) : ''}${l.campaign ? ' · ' + esc(l.campaign) : ''}</dd>
@@ -118,7 +125,7 @@
     view.querySelectorAll('[data-selectall]').forEach(i => i.addEventListener('focus', () => i.select()));
     // save edits
     const save = async patch => { try { await api('/api/leads/' + l.id, { method: 'PUT', body: patch }); toast('Saved'); } catch (e) { toast(e.message); } };
-    view.querySelectorAll('[data-k]').forEach(el => el.addEventListener('change', () => save({ [el.dataset.k]: el.value }).then(() => { if (el.dataset.k === 'stage') leadView(l.id); })));
+    view.querySelectorAll('[data-k]').forEach(el => el.addEventListener('change', () => save({ [el.dataset.k]: el.value }).then(() => { if (['stage', 'score'].includes(el.dataset.k)) leadView(l.id); })));
     $('#l_ai').onchange = e => save({ ai_paused: !e.target.checked });
     $('#l_consent').onchange = e => save({ consent_sms: e.target.checked });
     $('#l_dnc').onchange = e => save({ dnc: e.target.checked }).then(() => leadView(l.id));
@@ -184,6 +191,8 @@
         ${tog('aiVoice', 'Answer phone calls', 'Off = calls ring straight to your cell.')}
         ${tog('speedToLead', 'Text new website leads right away', 'Within a minute of the form (after 9 AM if it comes in overnight). Only if they checked the text box.')}
         ${tog('transferCalls', 'Put callers through to me', 'When a caller insists on William, or it\'s urgent, during your open hours.')}
+        ${tog('sendResources', 'Send the matching website page after each call', 'Chad picks the page for their situation (inherited, behind on payments, bad tenant...) and sends it with their booking link. Email now; text too once texting is on.')}
+        ${tog('smsReady', 'Texting is approved', 'Turn on once Twilio says your texting campaign is approved. Then Chad offers to text links on calls instead of asking for an email.')}
         ${tog('followups', 'Automatic follow-ups', 'Texts and emails to leads who go quiet. Stops when they reply, book, or you change the stage.')}
         <h3 style="margin-top:12px">Alerts to you</h3>
         ${tog('alertSms', 'Text me', '')}${tog('alertEmail', 'Email me', '')}

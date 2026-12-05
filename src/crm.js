@@ -51,6 +51,14 @@ CREATE TABLE IF NOT EXISTS pageviews (id INTEGER PRIMARY KEY AUTOINCREMENT, path
 CREATE INDEX IF NOT EXISTS idx_pv_at ON pageviews(at);
 `);
 
+// Chad's call-qualifying fields (added Dec 2026).
+for (const [col, def] of [['score', "TEXT DEFAULT ''"], ['heard_from', "TEXT DEFAULT ''"], ['decision_makers', "TEXT DEFAULT ''"], ['topic', "TEXT DEFAULT ''"], ['resources_sent_at', "TEXT DEFAULT ''"]]) {
+  if (!db.prepare('PRAGMA table_info(leads)').all().some(c => c.name === col)) db.exec(`ALTER TABLE leads ADD COLUMN ${col} ${def}`);
+}
+const SCORES = ['Hot', 'Warm', 'Cold'];
+// Website problem pages Chad can send people to (slug => short label).
+const TOPICS = Object.fromEntries(require('./site/content/problems').map(p => [p.slug, p.label]));
+
 const STAGES = ['New', 'Contacted', 'Talking', 'Appointment set', 'Property reviewed', 'Proposal / offer sent', 'Under contract', 'Listing signed', 'Closed', 'Nurture', 'Not interested', 'Do not contact'];
 const OPEN_STAGES = ['New', 'Contacted', 'Talking'];
 const TZ = 'America/New_York';
@@ -65,6 +73,8 @@ const DEFAULTS = {
   greeting: "Thanks for calling Free Property Review. This is Chad, William's AI assistant. I can help with any property problem — selling isn't your only option. What's going on with your property?",
   knowledge: '',
   speedToLead: true,
+  smsReady: false, // turn on once the carriers approve the texting campaign
+  sendResources: true, // after a call, send the matching website page + booking link
   followups: true,
   followupSteps: [
     { day: 1, channel: 'sms', text: "Hi {first}, it's Chad with Free Property Review. Did you still want William to run the numbers on {address}? Just reply here, or pick a time to talk: {link} Reply STOP to opt out." },
@@ -149,8 +159,20 @@ function applyExtracted(leadId, x = {}) {
   const fill = {};
   for (const [k, col] of Object.entries(map)) if (x[k] && !l[col]) fill[col] = str(x[k], 160);
   if (x.phone && !l.phone && normPhone(x.phone)) fill.phone = normPhone(x.phone);
+  if (x.heard_from && !l.heard_from) fill.heard_from = str(x.heard_from, 80);
+  if (x.decision_makers && !l.decision_makers) fill.decision_makers = str(x.decision_makers, 160);
   if (Object.keys(fill).length) touch(leadId, fill);
   return getLead(leadId);
+}
+
+// Chad's latest read on the lead: Hot / Warm / Cold and the matching website page.
+function applyScore(leadId, score, topic) {
+  const l = getLead(leadId); if (!l) return;
+  const fill = {};
+  const sc = SCORES.find(x => x.toLowerCase() === String(score || '').toLowerCase());
+  if (sc && sc !== l.score) fill.score = sc;
+  if (topic && TOPICS[topic] && topic !== l.topic) fill.topic = topic;
+  if (Object.keys(fill).length) { touch(leadId, fill); if (fill.score) sysNote(leadId, `Chad scored this lead ${fill.score}.`); }
 }
 
 // ---------- time + appointment slots (Eastern time) ----------
@@ -247,5 +269,5 @@ function dashboard() {
 
 module.exports = {
   STAGES, OPEN_STAGES, TZ, settings, saveSettings, normPhone, prettyPhone, getLead, leadName, touch, createLead, findOrCreate,
-  addMessage, sysNote, applyExtracted, openSlots, spreadSlots, book, fmtSlot, fmtLong, tzParts, okToText, textsLast24h, fill, scheduleFollowup, dashboard, nowIso, getLeadAppointment
+  addMessage, sysNote, applyExtracted, openSlots, spreadSlots, book, fmtSlot, fmtLong, tzParts, okToText, textsLast24h, fill, scheduleFollowup, dashboard, nowIso, getLeadAppointment, applyScore, SCORES, TOPICS
 };

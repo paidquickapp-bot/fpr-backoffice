@@ -45,10 +45,36 @@ async function confirmBooking(lead, label) {
   await msg.notifyWilliam(`Call booked: ${crm.leadName(lead)}`, `${label}\n${lead.address || ''} ${lead.problem ? '· ' + lead.problem : ''}\n${crm.prettyPhone(lead.phone)}`, lead);
 }
 
+// After a call: send the website page that fits their situation + their booking link.
+// Email now; text too once the carriers approve texting (settings.smsReady). Once per 24 hours per lead.
+async function sendResources(lead) {
+  const s = crm.settings();
+  lead = crm.getLead(lead.id);
+  if (!s.sendResources || !lead || lead.dnc) return;
+  if (lead.resources_sent_at && Date.now() - new Date(lead.resources_sent_at).getTime() < 864e5) return;
+  const label = crm.TOPICS[lead.topic] || '';
+  const page = lead.topic && label ? `${config.siteUrl}/${lead.topic}` : config.siteUrl;
+  const booking = `${config.siteUrl}/book/${lead.token}`;
+  const first = lead.first || 'there';
+  const booked = crm.getLeadAppointment(lead.id);
+  const sent = [];
+  if (lead.email) {
+    await msg.sendEmail(lead.email, label ? `Your options: ${label}` : 'Your options for your property', `Hi ${first},\n\nThanks for calling Free Property Review. As promised, here's a page that walks through ${label ? `your situation (${label.toLowerCase()})` : 'your situation'} and the ways we can help, selling or not:\n${page}\n\nOn that page, the Property Problem Solver takes about a minute and shows which of our five options fit you.\n\n${booked ? `Your call with William is set for ${booked}.` : `When you're ready, pick a time for a free 15-minute call with William:\n${booking}`}\n\nOr call or text (904) 822-5506 any time.\n\nWilliam Wallace\nFree Property Review · Jacksonville, FL\n\nWilliam is a licensed Florida real estate sales associate with Dalton Wade Realty, and a local investor. Any purchase by Free Property Review is a principal investment, not a brokerage service.`, { leadId: lead.id });
+    sent.push('email');
+  }
+  if (s.smsReady && lead.phone) {
+    await textSoon(lead, `Hi ${first}, it's Chad with Free Property Review. Here's the page about ${label ? label.toLowerCase() : 'your options'}: ${page}${booked ? '' : ` Pick a time with William: ${booking}`} Reply STOP to opt out.`);
+    sent.push('text');
+  }
+  if (sent.length) { crm.touch(lead.id, { resources_sent_at: new Date().toISOString() }); crm.sysNote(lead.id, `Sent ${label || 'website'} page${booked ? '' : ' + booking link'} by ${sent.join(' and ')}.`); }
+  else crm.sysNote(lead.id, 'No email on file (and texting not on yet), so the follow-up page was not sent.');
+}
+
 // Handles what Chad decided in any channel: save details, book, stop contact, alert William.
 async function act(lead, out, channel) {
   if (!lead) return lead;
   lead = crm.applyExtracted(lead.id, out.lead);
+  crm.applyScore(lead.id, out.score, out.topic);
   if (out.stop_contact) { crm.touch(lead.id, { dnc: 1, stage: 'Do not contact', next_followup_at: '' }); crm.sysNote(lead.id, `Asked not to be contacted (${channel}).`); }
   if (out.book_slot && lead.phone) {
     const b = crm.book(lead.id, out.book_slot, `Chad (${channel})`);
@@ -276,14 +302,15 @@ function publicRoutes(app) {
     db.prepare('UPDATE calls SET summary=? WHERE sid=?').run(summary, call.sid);
     crm.addMessage(lead.id, 'call', 'in', 'lead', `${said ? 'Call with Chad' : 'Missed / silent call'} (${req.body.CallDuration || '?'} sec)${call.transferred ? ' · transferred to William' : ''}${summary ? `\n\nSummary: ${summary}` : ''}\n\n${transcript}`);
     if (said && lead.stage === 'New') crm.touch(lead.id, { stage: 'Talking' });
-    if (!call.transferred) await msg.notifyWilliam(`Call: ${crm.leadName(lead)}`, `${summary || (said ? 'See transcript.' : 'Hung up without talking.')}\n${crm.prettyPhone(lead.phone)}`, lead);
-    if (said) crm.scheduleFollowup(lead.id);
+    const fresh = crm.getLead(lead.id);
+    if (!call.transferred) await msg.notifyWilliam(`Call${fresh.score ? ` (${fresh.score})` : ''}: ${crm.leadName(fresh)}`, `${summary || (said ? 'See transcript.' : 'Hung up without talking.')}\n${crm.prettyPhone(fresh.phone)}${fresh.heard_from ? `\nHeard about us: ${fresh.heard_from}` : ''}`, fresh);
+    if (said) { crm.scheduleFollowup(lead.id); await sendResources(fresh).catch(e => console.error('sendResources', e)); }
   });
 }
 
 // ---------- back office API (signed-in only) ----------
 function privateRoutes(app) {
-  const LEAD_COLS = ['first', 'last', 'email', 'phone', 'address', 'city', 'state', 'zip', 'problem', 'stage', 'notes', 'value_est', 'mortgage_est', 'timeline', 'goal', 'condition', 'occupancy', 'source', 'dnc', 'ai_paused', 'consent_sms'];
+  const LEAD_COLS = ['first', 'last', 'email', 'phone', 'address', 'city', 'state', 'zip', 'problem', 'stage', 'notes', 'value_est', 'mortgage_est', 'timeline', 'goal', 'condition', 'occupancy', 'source', 'dnc', 'ai_paused', 'consent_sms', 'score', 'heard_from', 'decision_makers', 'topic'];
   app.get('/api/crm/summary', (req, res) => ok(res, { ...crm.dashboard(), ai: ai.enabled(), sms: msg.smsMode(), email: config.resend.apiKey ? 'live' : 'simulated', siteUrl: config.siteUrl }));
 
   app.get('/api/leads', (req, res) => {
@@ -292,17 +319,18 @@ function privateRoutes(app) {
     if (v === 'open') where.push("stage IN ('New','Contacted','Talking','Appointment set','Property reviewed','Proposal / offer sent')");
     if (v === 'unread') where.push('unread>0');
     if (req.query.stage) { where.push('stage=?'); args.push(str(req.query.stage, 40)); }
+    if (req.query.score) { where.push('score=?'); args.push(str(req.query.score, 10)); }
     if (req.query.q) { where.push("(first||' '||last||' '||phone||' '||email||' '||address) LIKE ?"); args.push('%' + str(req.query.q, 60) + '%'); }
     const rows = db.prepare(`SELECT l.*, (SELECT body FROM lead_messages m WHERE m.lead_id=l.id AND m.direction IN ('in','out') ORDER BY id DESC LIMIT 1) last_msg FROM leads l ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.unread>0 DESC, l.updated_at DESC LIMIT 300`).all(...args);
     const counts = Object.fromEntries(db.prepare('SELECT stage, COUNT(*) n FROM leads GROUP BY stage').all().map(r => [r.stage, r.n]));
-    ok(res, { leads: rows, counts, stages: crm.STAGES });
+    ok(res, { leads: rows, counts, stages: crm.STAGES, scores: crm.SCORES, scoreCounts: Object.fromEntries(db.prepare("SELECT score, COUNT(*) n FROM leads WHERE score<>'' GROUP BY score").all().map(r => [r.score, r.n])), topics: crm.TOPICS });
   });
 
   app.get('/api/leads/:id', (req, res) => {
     const l = crm.getLead(req.params.id); if (!l) return bad(res, 'Not found', 404);
     db.prepare('UPDATE leads SET unread=0 WHERE id=?').run(l.id);
     ok(res, {
-      lead: l, stages: crm.STAGES,
+      lead: l, stages: crm.STAGES, scores: crm.SCORES, topics: crm.TOPICS,
       messages: db.prepare('SELECT * FROM lead_messages WHERE lead_id=? ORDER BY id').all(l.id),
       appointments: db.prepare('SELECT * FROM appointments WHERE lead_id=? ORDER BY starts_at DESC').all(l.id),
       tasks: db.prepare('SELECT * FROM lead_tasks WHERE lead_id=? ORDER BY done, due_at').all(l.id),
@@ -436,7 +464,7 @@ function privateRoutes(app) {
     const history = (Array.isArray(req.body?.history) ? req.body.history : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: str(m.content, 800) }));
     const channel = ['voice', 'sms', 'chat'].includes(req.body?.channel) ? req.body.channel : 'chat';
     const out = await ai.respond({ channel, lead: null, history, extra: '(This is William testing you. Do not actually book.)' });
-    ok(res, { reply: out.reply, ai: ai.enabled(), error: out.error || null, details: { lead: out.lead, book_slot: out.book_slot, transfer: out.transfer_to_william, notify: out.notify_william, note: out.note_for_william } });
+    ok(res, { reply: out.reply, ai: ai.enabled(), error: out.error || null, details: { score: out.score, topic: out.topic, lead: out.lead, book_slot: out.book_slot, transfer: out.transfer_to_william, notify: out.notify_william, note: out.note_for_william } });
   });
 }
 

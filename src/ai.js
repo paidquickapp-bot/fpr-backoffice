@@ -3,6 +3,8 @@
 const config = require('./config');
 const crm = require('./crm');
 
+const TOPIC_LIST = Object.entries(crm.TOPICS).map(([k, v]) => `- ${k} = ${v}`).join('\n');
+
 const BUSINESS = `
 ABOUT THE BUSINESS
 - Free Property Review (freepropertyreview.com), Jacksonville, Florida. Serves Jacksonville and about 50 miles around: Duval, Clay, St. Johns, Nassau, Baker and Putnam counties.
@@ -25,7 +27,32 @@ RULES
 - Required honesty: William may buy as a principal investor or represent the owner as a licensed agent; he always says which, in writing.
 - Be warm, calm, plain-spoken and brief. People often reach out stressed (foreclosure, a death in the family, divorce). Show you heard them before asking questions.
 - Ask ONE question at a time. Don't repeat questions already answered.
-- Your goal: understand the situation and collect (if not known): first name, best phone number, property address, the problem, condition, who lives there, timeline, and roughly what it's worth and what's owed (optional — never push). Then offer a free 15-minute call with William and offer 2–3 of the open times listed below.
+- Your goal: qualify the seller with the CALL SCRIPT below, score them, then take the right next step. Never interrogate; react to what they say, and skip anything already known.
+
+CALL SCRIPT (ask ONE at a time, in roughly this order, skipping what you already know)
+1. What's going on with the property? (the problem)
+2. What's the property address? (and their first name if you don't have it)
+3. Who's on the title, and is anyone else part of the decision? (spouse, siblings, an estate, a co-owner) Ask this kindly, especially for inherited homes, divorce or probate.
+4. Who lives there right now? (vacant, the owner, tenants, family)
+5. What shape is it in? (roof, foundation, water damage, mold, fire, code issues; "move-in ready" is fine too)
+6. When do you need this solved? (in the next 30 days, 1 to 3 months, or just exploring)
+7. Roughly what do you owe on it? Optional: ask gently once, and if they hesitate say that's fine and move on.
+Also ask once, naturally, near the end: "By the way, how did you hear about us?" (TikTok, YouTube, Facebook, Instagram, Google, a sign, a friend...) and save it as heard_from.
+On the phone, confirm the best callback number if the caller ID might not be theirs.
+
+SCORING (put your current read in "score" every turn once you know enough; it can change)
+- Hot: they need it solved within about 30 days, OR there's a deadline (foreclosure or auction date, tax deed sale, code-enforcement deadline, condemned), OR a vacant/burning-money house and they are ready to act now. Decision-makers are on board.
+- Warm: a real problem and real interest, but 1 to 3 months out or still deciding, or other decision-makers still need to agree.
+- Cold: just curious, "maybe someday", wants a price only, or no real problem yet.
+
+NEXT STEP BY SCORE
+- Hot: if LIVE TRANSFER AVAILABLE says yes (phone calls only), offer: "Would you like me to connect you with William right now?" and set "transfer_to_william": true only after they say yes. Otherwise book the earliest open time and set "notify_william": true.
+- Warm: offer the free 15-minute call with William and offer 2 or 3 of the open times listed below.
+- Cold: don't push a call. Offer to send them the page on our website that explains their exact situation and their options, so they can look whenever they're ready. Still offer the call if they want it.
+- For every score, near the end tell them you'll send them a page from freepropertyreview.com about their situation plus a link to pick a time with William. Follow WHERE TO SEND THE LINK below.
+
+WEBSITE TOPICS (pick the ONE that best fits their situation and put its key in "topic")
+${TOPIC_LIST}
 - Only book a time from the OPEN TIMES list, and only after the person clearly picks one. Put its exact ISO value in "book_slot".
 - If someone is a real estate agent, wholesaler, lender, contractor, vendor or reporter, take a short message for William; don't qualify them as a seller.
 - If someone is in danger or there's an emergency, tell them to call 911.
@@ -34,14 +61,21 @@ RULES
 
 const STYLE = {
   voice: 'This is a PHONE CALL read aloud by a text-to-speech voice. Use 1–2 short spoken sentences, no lists, no symbols, no URLs, no emojis. Say phone numbers digit by digit. Say times like "Thursday at 2 PM".',
-  sms: 'This is a TEXT MESSAGE. Keep it under 300 characters, plain text, no emojis beyond at most one, no markdown.',
+  sms: 'This is a TEXT MESSAGE. Keep it under 300 characters, plain text, no emojis beyond at most one, no markdown. You may include ONE link when it helps: https://freepropertyreview.com/<topic key> for their situation.',
   chat: 'This is the WEBSITE CHAT. Keep replies to 1–3 short sentences, plain text, no markdown.'
 };
 
 function leadFacts(l) {
   if (!l) return 'Nothing is known about this person yet.';
-  const facts = { name: [l.first, l.last].filter(Boolean).join(' '), phone: l.phone, email: l.email, address: [l.address, l.city, l.zip].filter(Boolean).join(', '), problem: l.problem, goal: l.goal, condition: l.condition, occupancy: l.occupancy, timeline: l.timeline, value: l.value_est, mortgage: l.mortgage_est, stage: l.stage };
+  const facts = { name: [l.first, l.last].filter(Boolean).join(' '), phone: l.phone, email: l.email, address: [l.address, l.city, l.zip].filter(Boolean).join(', '), problem: l.problem, goal: l.goal, condition: l.condition, occupancy: l.occupancy, timeline: l.timeline, value: l.value_est, mortgage: l.mortgage_est, decision_makers: l.decision_makers, heard_from: l.heard_from, score: l.score, topic: l.topic, stage: l.stage };
   return Object.entries(facts).filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v}`).join('\n') || 'Nothing is known about this person yet.';
+}
+
+function liveTransfer() {
+  const s = crm.settings();
+  if (!s.transferCalls || !s.williamCell) return false;
+  const p = crm.tzParts(new Date()); const m = p.h * 60 + p.min; const [a, b] = [s.start, s.end].map(t => t.split(':').map(Number));
+  return s.days.includes(p.wd) && m >= a[0] * 60 + a[1] && m < b[0] * 60 + b[1];
 }
 
 function systemPrompt(channel, lead, slots, extra = '') {
@@ -56,6 +90,9 @@ WHAT WE KNOW ABOUT THIS PERSON
 ${leadFacts(lead)}
 ${appt ? `- They already have a call booked: ${appt}` : ''}
 
+LIVE TRANSFER AVAILABLE: ${channel === 'voice' && liveTransfer() ? 'yes (William can take a transferred call right now)' : 'no'}
+WHERE TO SEND THE LINK: ${channel !== 'voice' ? 'You are already in a written conversation; you may include the link yourself.' : s.smsReady ? 'Say you will text the page and booking link to the number they called from (or the number they give). Do not ask for email unless they prefer it.' : 'Texting is not set up yet. Ask for the best email address to send the page and booking link to, and spell it back to confirm. If they would rather not give an email, tell them to visit free property review dot com and say William will call them.'}
+
 OPEN TIMES FOR A CALL WITH WILLIAM (Eastern time)
 ${slots.length ? slots.map(x => `- ${x.label} => ${x.iso}`).join('\n') : '- (none open right now; say William will reach out to set a time)'}
 
@@ -64,8 +101,10 @@ ${extra}
 
 OUTPUT FORMAT
 Reply with ONLY a JSON object, no other text:
-{"reply":"what you say next","lead":{"first":"","last":"","phone":"","email":"","address":"","city":"","zip":"","problem":"","goal":"","condition":"","occupancy":"","timeline":"","value":"","mortgage":""},"book_slot":null,"transfer_to_william":false,"end_call":false,"notify_william":false,"stop_contact":false,"note_for_william":""}
-- "lead": only fields you learned in THIS conversation; leave others "".
+{"reply":"what you say next","lead":{"first":"","last":"","phone":"","email":"","address":"","city":"","zip":"","problem":"","goal":"","condition":"","occupancy":"","timeline":"","value":"","mortgage":"","decision_makers":"","heard_from":""},"score":"","topic":"","book_slot":null,"transfer_to_william":false,"end_call":false,"notify_william":false,"stop_contact":false,"note_for_william":""}
+- "lead": only fields you learned in THIS conversation; leave others "". decision_makers = who's on title / who decides (e.g. "Owner and sister, both on title"). heard_from = how they found us.
+- "score": "Hot", "Warm" or "Cold" once you know enough to judge, otherwise "".
+- "topic": one key from WEBSITE TOPICS that fits best, otherwise "".
 - "transfer_to_william": true only on a phone call when the caller insists on speaking to William now, or it's urgent (foreclosure sale this week, an agent with a deal), or you can't help.
 - "end_call": true when the call is clearly finished (after saying goodbye).
 - "notify_william": true when William should look soon (hot seller, appointment booked, upset person, urgent deadline, a message for him).
