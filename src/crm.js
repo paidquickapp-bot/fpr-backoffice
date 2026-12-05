@@ -52,7 +52,7 @@ CREATE INDEX IF NOT EXISTS idx_pv_at ON pageviews(at);
 `);
 
 // Chad's call-qualifying fields (added Dec 2026).
-for (const [col, def] of [['score', "TEXT DEFAULT ''"], ['heard_from', "TEXT DEFAULT ''"], ['decision_makers', "TEXT DEFAULT ''"], ['topic', "TEXT DEFAULT ''"], ['resources_sent_at', "TEXT DEFAULT ''"]]) {
+for (const [col, def] of [['score', "TEXT DEFAULT ''"], ['heard_from', "TEXT DEFAULT ''"], ['decision_makers', "TEXT DEFAULT ''"], ['topic', "TEXT DEFAULT ''"], ['resources_sent_at', "TEXT DEFAULT ''"], ['hot_called_at', "TEXT DEFAULT ''"]]) {
   if (!db.prepare('PRAGMA table_info(leads)').all().some(c => c.name === col)) db.exec(`ALTER TABLE leads ADD COLUMN ${col} ${def}`);
 }
 const SCORES = ['Hot', 'Warm', 'Cold'];
@@ -75,6 +75,7 @@ const DEFAULTS = {
   speedToLead: true,
   smsReady: false, // turn on once the carriers approve the texting campaign
   sendResources: true, // after a call, send the matching website page + booking link
+  callMeHot: true, callMeStart: '08:00', callMeEnd: '21:00', // Chad phones William about Hot leads in this window (every day)
   followups: true,
   followupSteps: [
     { day: 1, channel: 'sms', text: "Hi {first}, it's Chad with Free Property Review. Did you still want William to run the numbers on {address}? Just reply here, or pick a time to talk: {link} Reply STOP to opt out." },
@@ -173,6 +174,7 @@ function applyScore(leadId, score, topic) {
   if (sc && sc !== l.score) fill.score = sc;
   if (topic && TOPICS[topic] && topic !== l.topic) fill.topic = topic;
   if (Object.keys(fill).length) { touch(leadId, fill); if (fill.score) sysNote(leadId, `Chad scored this lead ${fill.score}.`); }
+  return fill.score || '';
 }
 
 // ---------- time + appointment slots (Eastern time) ----------

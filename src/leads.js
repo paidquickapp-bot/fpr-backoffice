@@ -70,17 +70,36 @@ async function sendResources(lead) {
   else crm.sysNote(lead.id, 'No email on file (and texting not on yet), so the follow-up page was not sent.');
 }
 
+// Hot lead: Chad phones William, reads the summary, and William can press 1 to be connected to the seller.
+const HOOK_BASE = () => (config.production ? (process.env.TWILIO_HOOK_BASE || 'https://fpr-backoffice.onrender.com') : config.appUrl);
+function inCallMeHours() {
+  const s = crm.settings(); const p = crm.tzParts(new Date()); const m = p.h * 60 + p.min;
+  const [a, b] = [s.callMeStart || '08:00', s.callMeEnd || '21:00'].map(t => t.split(':').map(Number));
+  return m >= a[0] * 60 + a[1] && m < b[0] * 60 + b[1];
+}
+async function hotAlert(lead, why = '') {
+  const s = crm.settings();
+  lead = crm.getLead(lead.id);
+  if (!s.callMeHot || !lead || lead.score !== 'Hot' || lead.dnc || !lead.phone) return;
+  if (lead.hot_called_at && Date.now() - new Date(lead.hot_called_at).getTime() < 6 * 36e5) return; // once per 6 hours per lead
+  if (!inCallMeHours()) { crm.sysNote(lead.id, 'Hot lead came in outside your call-me hours, so Chad emailed instead of calling you.'); return; }
+  crm.touch(lead.id, { hot_called_at: new Date().toISOString() });
+  const r = await msg.callWilliam(`${HOOK_BASE()}/api/twilio/hot-alert?lead=${lead.id}&t=${lead.token}`);
+  crm.sysNote(lead.id, r.ok ? `Chad phoned you about this Hot lead${why ? ' (' + why + ')' : ''}.` : `Tried to phone you about this Hot lead but couldn't: ${r.error}`);
+}
+
 // Handles what Chad decided in any channel: save details, book, stop contact, alert William.
 async function act(lead, out, channel) {
   if (!lead) return lead;
   lead = crm.applyExtracted(lead.id, out.lead);
-  crm.applyScore(lead.id, out.score, out.topic);
+  const nowHot = crm.applyScore(lead.id, out.score, out.topic) === 'Hot';
   if (out.stop_contact) { crm.touch(lead.id, { dnc: 1, stage: 'Do not contact', next_followup_at: '' }); crm.sysNote(lead.id, `Asked not to be contacted (${channel}).`); }
   if (out.book_slot && lead.phone) {
     const b = crm.book(lead.id, out.book_slot, `Chad (${channel})`);
     if (b.ok) { await confirmBooking(crm.getLead(lead.id), b.label); out.notify_william = false; }
   }
   if (out.note_for_william) crm.sysNote(lead.id, `Chad: ${out.note_for_william}`);
+  if (nowHot && channel !== 'voice') hotAlert(lead, channel === 'sms' ? 'texting now' : 'chatting on the website now').catch(e => console.error('hotAlert', e));
   if (out.notify_william) await msg.notifyWilliam(`${channel === 'voice' ? 'Call' : channel === 'sms' ? 'Text' : 'Chat'}: ${crm.leadName(lead)}`, `${out.note_for_william || 'Needs a look.'}\n${lead.address || ''}`, lead);
   return crm.getLead(lead.id);
 }
@@ -114,8 +133,14 @@ function publicRoutes(app) {
     crm.addMessage(lead.id, 'system', 'in', 'lead', `Submitted the Property Problem Solver${b.page ? ` on ${b.page}` : ''}.\nProblem: ${b.problemLabel || '-'}\nGoal: ${A.goal || '-'}\nCondition: ${A.condition || '-'} · ${A.occupancy || '-'}\nRepairs: ${A.repairs || '-'}\nTimeline: ${A.timeline || '-'}\nValue: ${A.value || '-'} · Owed: ${A.mortgage || '-'}\nMatched: ${(b.matches || []).join(', ')}\nText consent: ${b.consent ? 'yes' : 'no'}`);
     if (isNew) crm.scheduleFollowup(lead.id);
     ok(res, { token: lead.token, slots: crm.spreadSlots(6) });
+    // Score website-form leads from their timeline, and match their problem to its website page.
+    const tl = String(A.timeline || '');
+    const formScore = /^ASAP/i.test(tl) ? 'Hot' : /month/i.test(tl) ? 'Warm' : /no rush|exploring/i.test(tl) ? 'Cold' : '';
+    const formTopic = Object.keys(crm.TOPICS).find(k => crm.TOPICS[k] === str(b.problemLabel, 80)) || '';
+    crm.applyScore(lead.id, formScore, formTopic);
     const fresh = crm.getLead(lead.id);
     welcome(fresh).catch(e => console.error('welcome', e));
+    if (fresh.score === 'Hot') hotAlert(fresh, 'just filled out the website form, needs it solved ASAP').catch(e => console.error('hotAlert', e));
     msg.notifyWilliam(`New Property Review: ${crm.leadName(fresh)}`, `${fresh.address}${fresh.city ? ', ' + fresh.city : ''}\n${b.problemLabel || ''} · ${A.timeline || ''}\n${crm.prettyPhone(fresh.phone)}${fresh.source ? '\nFrom: ' + fresh.source : ''}`, fresh).catch(() => {});
   });
 
@@ -286,6 +311,32 @@ function publicRoutes(app) {
     res.type('text/xml').send(msg.twiml('<Hangup/>'));
   });
 
+  // Chad's Hot-lead call to William.
+  const alertLead = req => { const l = crm.getLead(Number(req.query.lead)); return l && l.token === String(req.query.t || '') ? l : null; };
+  app.post('/api/twilio/hot-alert', form, (req, res) => {
+    if (!msg.validTwilio(req)) return res.status(403).send('Forbidden');
+    res.type('text/xml');
+    const l = alertLead(req); if (!l) return res.send(msg.twiml('<Hangup/>'));
+    const name = [l.first, l.last].filter(Boolean).join(' ') || 'a new seller';
+    const appt = crm.getLeadAppointment(l.id);
+    const text = `Hi William, it's Chad with a hot lead. ${name}${l.address ? ', about ' + l.address : ''}. ${l.summary ? l.summary.slice(0, 450) : (l.problem || '')} ${l.timeline ? 'Timeline: ' + l.timeline + '.' : ''} ${appt ? 'They booked a call for ' + appt + '.' : ''} Press 1 to call them now. Press 2 to hear this again.`;
+    const q = `lead=${l.id}&amp;t=${l.token}`;
+    res.send(msg.twiml(`<Pause length="1"/><Gather numDigits="1" timeout="8" action="${HOOK_BASE()}/api/twilio/hot-alert/press?${q}" method="POST">${msg.say(text)}</Gather>${msg.say("I'll email you the details. Goodbye.")}<Hangup/>`));
+  });
+  app.post('/api/twilio/hot-alert/press', form, (req, res) => {
+    if (!msg.validTwilio(req)) return res.status(403).send('Forbidden');
+    res.type('text/xml');
+    const l = alertLead(req); if (!l) return res.send(msg.twiml('<Hangup/>'));
+    const d = str(req.body.Digits, 2);
+    if (d === '2') return res.send(msg.twiml(`<Redirect method="POST">${HOOK_BASE()}/api/twilio/hot-alert?lead=${l.id}&amp;t=${l.token}</Redirect>`));
+    if (d === '1' && l.phone) {
+      crm.sysNote(l.id, 'You called this lead back from Chad\'s Hot-lead alert.');
+      crm.addMessage(l.id, 'call', 'out', 'william', 'William called back (from Chad\'s Hot-lead alert).');
+      return res.send(msg.twiml(`${msg.say('Connecting you now.')}<Dial callerId="${msg.esc(config.twilio.from)}" timeout="30"><Number>${msg.esc(l.phone)}</Number></Dial>`));
+    }
+    res.send(msg.twiml(msg.say('Okay. The details are in your back office. Goodbye.') + '<Hangup/>'));
+  });
+
   // Twilio calls this when a call ends (set it as the number's "call status changes" webhook).
   app.post('/api/twilio/voice/status', form, async (req, res) => {
     if (!msg.validTwilio(req)) return res.status(403).send('Forbidden');
@@ -302,9 +353,11 @@ function publicRoutes(app) {
     db.prepare('UPDATE calls SET summary=? WHERE sid=?').run(summary, call.sid);
     crm.addMessage(lead.id, 'call', 'in', 'lead', `${said ? 'Call with Chad' : 'Missed / silent call'} (${req.body.CallDuration || '?'} sec)${call.transferred ? ' · transferred to William' : ''}${summary ? `\n\nSummary: ${summary}` : ''}\n\n${transcript}`);
     if (said && lead.stage === 'New') crm.touch(lead.id, { stage: 'Talking' });
+    if (summary) crm.touch(lead.id, { summary });
     const fresh = crm.getLead(lead.id);
     if (!call.transferred) await msg.notifyWilliam(`Call${fresh.score ? ` (${fresh.score})` : ''}: ${crm.leadName(fresh)}`, `${summary || (said ? 'See transcript.' : 'Hung up without talking.')}\n${crm.prettyPhone(fresh.phone)}${fresh.heard_from ? `\nHeard about us: ${fresh.heard_from}` : ''}`, fresh);
     if (said) { crm.scheduleFollowup(lead.id); await sendResources(fresh).catch(e => console.error('sendResources', e)); }
+    if (said && !call.transferred && fresh.score === 'Hot') await hotAlert(fresh, 'just called').catch(e => console.error('hotAlert', e));
   });
 }
 
@@ -428,11 +481,12 @@ function privateRoutes(app) {
   app.post('/api/crm/settings', json, (req, res) => {
     const b = req.body || {};
     const p = {};
-    for (const k of ['aiChat', 'aiSms', 'aiVoice', 'alertSms', 'alertEmail', 'transferCalls', 'speedToLead', 'followups']) if (b[k] !== undefined) p[k] = !!b[k];
+    for (const k of ['aiChat', 'aiSms', 'aiVoice', 'alertSms', 'alertEmail', 'transferCalls', 'speedToLead', 'followups', 'sendResources', 'smsReady', 'callMeHot']) if (b[k] !== undefined) p[k] = !!b[k];
     for (const k of ['greeting', 'knowledge']) if (b[k] !== undefined) p[k] = str(b[k], 4000);
     if (b.williamCell !== undefined) p.williamCell = crm.normPhone(b.williamCell);
     if (b.start && /^\d\d:\d\d$/.test(b.start)) p.start = b.start;
     if (b.end && /^\d\d:\d\d$/.test(b.end)) p.end = b.end;
+    for (const k of ['callMeStart', 'callMeEnd']) if (b[k] && /^\d\d:\d\d$/.test(b[k])) p[k] = b[k];
     if (Array.isArray(b.days)) p.days = b.days.map(Number).filter(d => d >= 0 && d <= 6);
     for (const k of ['slotMinutes', 'minNoticeHours', 'daysAhead']) if (b[k] !== undefined && Number(b[k]) > 0) p[k] = Math.min(240, Math.round(Number(b[k])));
     if (Array.isArray(b.followupSteps)) p.followupSteps = b.followupSteps.slice(0, 10).map(s => ({ day: Math.max(0, Math.min(365, Number(s.day) || 1)), channel: s.channel === 'email' ? 'email' : 'sms', subject: str(s.subject, 200), text: str(s.text, 2000) })).filter(s => s.text);

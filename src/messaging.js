@@ -85,4 +85,13 @@ function validTwilio(req) {
 const twiml = inner => `<?xml version="1.0" encoding="UTF-8"?><Response>${inner}</Response>`;
 const say = text => `<Say voice="${esc(config.twilio.voice)}">${esc(text)}</Say>`;
 
-module.exports = { smsMode, sendSms, sendEmail, notifyWilliam, validTwilio, twiml, say, esc };
+// Phones William (used for Hot-lead alerts). url = TwiML Twilio fetches when he answers.
+async function callWilliam(url) {
+  const cell = crm.normPhone(crm.settings().williamCell);
+  if (!cell) return { ok: false, error: 'No cell number set' };
+  if (smsMode() !== 'live') return { ok: false, error: 'Twilio not set up', mode: 'simulated' };
+  try { const c = await twilioApi('/Calls.json', { To: cell, From: config.twilio.from, Url: url, Method: 'POST', Timeout: '25' }); return { ok: true, sid: c.sid }; }
+  catch (e) { return { ok: false, error: e.message }; }
+}
+
+module.exports = { callWilliam, smsMode, sendSms, sendEmail, notifyWilliam, validTwilio, twiml, say, esc };

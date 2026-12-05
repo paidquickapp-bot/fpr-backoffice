@@ -196,6 +196,8 @@
         ${tog('followups', 'Automatic follow-ups', 'Texts and emails to leads who go quiet. Stops when they reply, book, or you change the stage.')}
         <h3 style="margin-top:12px">Alerts to you</h3>
         ${tog('alertSms', 'Text me', '')}${tog('alertEmail', 'Email me', '')}
+        ${tog('callMeHot', 'Phone me about Hot leads', 'When Chad scores a lead Hot (and didn\'t already put them through to you), he calls your cell, reads you the summary, and you press 1 to be connected to the seller.')}
+        <div class="fields" style="margin-top:8px"><div class="field"><label for="cms">Phone me from</label><input type="text" id="cms" value="${esc(s.callMeStart || '08:00')}"></div><div class="field"><label for="cme">until</label><input type="text" id="cme" value="${esc(s.callMeEnd || '21:00')}"></div></div>
         <div class="fields" style="margin-top:8px"><div class="field"><label for="cell">Your cell (alerts and transfers)</label><input type="text" id="cell" value="${esc(s.williamCell)}"></div></div>
       </div>
       <div class="card"><h2>Hours for booked calls</h2>
@@ -219,7 +221,7 @@
       const b = {};
       view.querySelectorAll('[data-b]').forEach(x => b[x.dataset.b] = x.checked);
       b.williamCell = $('#cell').value; b.days = [...view.querySelectorAll('[data-day]')].filter(x => x.checked).map(x => +x.dataset.day);
-      b.start = $('#hs').value; b.end = $('#he').value; b.slotMinutes = $('#slm').value; b.minNoticeHours = $('#mnh').value; b.daysAhead = $('#dah').value;
+      b.start = $('#hs').value; b.end = $('#he').value; b.callMeStart = $('#cms').value; b.callMeEnd = $('#cme').value; b.slotMinutes = $('#slm').value; b.minNoticeHours = $('#mnh').value; b.daysAhead = $('#dah').value;
       b.greeting = $('#greet').value; b.knowledge = $('#know').value;
       b.followupSteps = [...view.querySelectorAll('.fu')].map(r => ({ day: r.querySelector('[data-f=day]').value, channel: r.querySelector('[data-f=channel]').value, subject: r.querySelector('[data-f=subject]').value, text: r.querySelector('[data-f=text]').value }));
       try { await api('/api/crm/settings', { method: 'POST', body: b }); toast('Saved'); chadView(); } catch (e) { toast(e.message); }
