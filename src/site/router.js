@@ -69,6 +69,7 @@ function router() {
   r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /book/\nSitemap: ${config.siteUrl}/sitemap.xml\n`));
   r.get('/sitemap.xml', (req, res) => res.type('application/xml').send(R.sitemap()));
   r.get('/', (req, res) => send(res, R.home()));
+  r.get('/stories', (req, res) => send(res, R.stories()));
   r.get('/about-william', (req, res) => send(res, R.about()));
   r.get('/blog', (req, res) => send(res, R.blogIndex()));
   r.get('/blog/:slug', (req, res) => { const p = R.posts().find(x => x.slug === req.params.slug); p ? send(res, R.blogPost(p)) : send(res, R.notFound(), 404); });
