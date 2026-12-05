@@ -22,7 +22,7 @@ const get = p => fetch(base + p, { headers: { cookie } }).then(r => r.json());
     check('unknown page is 404 on site', (await site('/nope')).status === 404);
     check('back office host still goes to login', (await fetch(base + '/', { redirect: 'manual' })).status === 302);
     const sm = await (await site('/sitemap.xml')).text();
-    check('sitemap lists 16 problem pages and 23 posts', (sm.match(/<url>/g) || []).length === 6 + 16 + 23);
+    check('sitemap lists 16 problem pages and 23 posts', (sm.match(/<url>/g) || []).length === 7 + 16 + 23);
 
     // solver form
     const bad = await pj('/api/public/review', { first: 'A', phone: '12', address: 'x' });
