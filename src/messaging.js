@@ -64,13 +64,22 @@ async function notifyWilliam(title, text, lead) {
 
 // Twilio signs every webhook. We check it so nobody can fake a call or text.
 function validTwilio(req) {
-  if (!config.twilio.token) return !config.production; // allow local testing without keys
+  const where = `${req.method} ${req.originalUrl.split('?')[0]}`;
+  if (!config.twilio.token) {
+    if (config.production) console.error(`Twilio ${where}: rejected, TWILIO_AUTH_TOKEN is not set`);
+    return !config.production; // allow local testing without keys
+  }
   const sig = req.get('X-Twilio-Signature') || '';
-  const url = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
   const params = req.body || {};
-  const data = Object.keys(params).sort().reduce((acc, k) => acc + k + params[k], url);
-  const want = crypto.createHmac('sha1', config.twilio.token).update(Buffer.from(data, 'utf-8')).digest('base64');
-  return sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+  const tail = Object.keys(params).sort().reduce((acc, k) => acc + k + params[k], '');
+  // Twilio signs the exact URL set in the console; behind proxies the host/scheme we see can differ, so try the likely ones.
+  const hosts = new Set([`${req.protocol}://${req.get('host')}`, `https://${req.get('host')}`, 'https://fpr-backoffice.onrender.com', config.appUrl]);
+  const ok = sig && [...hosts].some(h => {
+    const want = crypto.createHmac('sha1', config.twilio.token).update(Buffer.from(h + req.originalUrl + tail, 'utf-8')).digest('base64');
+    return sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+  });
+  console.log(`Twilio ${where}: ${ok ? 'ok' : `REJECTED (bad signature; host=${req.get('host')}, proto=${req.protocol}, has_sig=${!!sig})`}`);
+  return ok;
 }
 
 const twiml = inner => `<?xml version="1.0" encoding="UTF-8"?><Response>${inner}</Response>`;
