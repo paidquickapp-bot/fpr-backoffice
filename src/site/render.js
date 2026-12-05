@@ -414,9 +414,58 @@ function notFound() {
   return page({ title: 'Page not found — Free Property Review', desc: 'Page not found.', url: '/' }, `<section class="hero hero-sm"><div class="wrap narrow"><h1>We couldn't find that page.</h1><p class="lead">But we can still help with your property.</p>${cta('Start My Free Property Review', '/#solver')}</div></section><section class="sec"><div class="wrap">${problemLinks()}</div></section>`);
 }
 
+// Landing page for viewers of the Boots & Justice story channel (links: /stories?ep=1 and so on).
+function stories() {
+  const body = `
+<script>(function(){try{var q=new URLSearchParams(location.search);if(!q.get('utm_source')){var ep=(q.get('ep')||'').replace(/[^0-9a-z-]/gi,'').slice(0,12);q.set('utm_source','boots-and-justice');q.set('utm_medium','video');if(ep)q.set('utm_campaign','ep'+ep);history.replaceState(null,'',location.pathname+'?'+q.toString());}}catch(e){}})();</script>
+<section class="hero"><div class="wrap hero-grid">
+  <div>
+    <p class="crumbs" style="color:var(--gold);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:13px">From the Boots &amp; Justice story channel</p>
+    <h1>The stories are dramatized. <span class="gold">The options are real.</span></h1>
+    <p class="lead">In every Boots &amp; Justice story, someone gets a rushed or lowball offer on their house and finds out they had more choices than they were told. If you're facing the same kind of pressure in Northeast Florida, here's how to see your real options, free.</p>
+    <div class="row">${cta('Start my free Property Review')}<a class="btn btn-ghost" href="${tel}">Call or text ${esc(PHONE)}</a></div>
+    <ul class="trust"><li>Free · no obligation</li><li>3 minutes online</li><li>A real person reviews it</li></ul>
+  </div>
+  <figure class="hero-photo" style="background:none;border:0"><img src="/img/boots-and-justice.png" alt="Boots and Justice logo: worn boots on a porch step in front of a house" width="360" height="360" style="margin:0 auto"></figure>
+</div></section>
+
+<section class="sec alt"><div class="wrap">
+  ${sectionHead('How the Homeowners in the Stories Get Help', 'The same three steps you can take tonight, from your phone.')}
+  <ol class="steps">
+    <li><span class="num">01</span><h3>Pick your problem</h3><p>Inherited, vacant, behind on payments, repairs you can't afford, tenant damage, code violations, divorce, storm or water damage. Choose the one that fits and answer a few quick questions. About 3 minutes, no account.</p></li>
+    <li><span class="num">02</span><h3>See all five paths side by side</h3><p>Quick Cash Sale, Repair Funding, a Repair &amp; Profit Partnership, listing it on the MLS, or keeping your house. You see which ones may fit, not just one cash offer.</p></li>
+    <li><span class="num">03</span><h3>Talk it through with William</h3><p>William reviews your numbers and walks you through what each option pays. You choose what to do, on your timeline. If keeping the house is best, he'll say so.</p></li>
+  </ol>
+  <div class="center">${cta()}</div>
+</div></section>
+
+<section class="sec"><div class="wrap">
+  ${sectionHead('Five Ways We Can Help', 'The right path depends on your property, your equity, and your goals.')}
+  <div class="ways">${OPTIONS.map((o, i) => `<div class="way"><span class="num">0${i + 1}</span><h3>${esc(o.name)}</h3><p>${esc(o.short)}</p></div>`).join('')}</div>
+  <p class="small center">William may buy your property as a principal investor or represent you as a licensed agent with Dalton Wade Realty. He'll always tell you which, in writing.</p>
+</div></section>
+
+<section class="sec alt"><div class="wrap">
+  ${sectionHead('Real People. Real Solutions.', 'Unlike the stories, these happened. Shared with permission.')}
+  <div class="story-grid">${['s1', 's2', 's3', 'wilder'].map(storyCard).join('')}</div>
+  ${storiesNote}
+</div></section>
+
+${solverBlock('Start Your Free Property Review', 'Answer a few questions and see which options may fit your situation. No obligation, no pressure to sell.')}
+
+<section class="sec"><div class="wrap">
+  ${sectionHead('Serving St. Augustine, Green Cove Springs, Jacksonville &amp; Northeast Florida')}
+  <ul class="areas">${AREAS.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
+  <p class="small center">We work across Duval, Clay, St. Johns, and Nassau counties. Don't see your town? Just ask.</p>
+</div></section>
+${guideCta()}
+<section class="sec"><div class="wrap narrow"><p class="small center">Boots &amp; Justice stories are dramatizations: characters, events and numbers are fictional, and the stories are made with AI tools. Every situation is different and results vary. Funding terms and qualifications apply.</p></div></section>`;
+  return page({ title: 'Saw It on Boots & Justice? See Your Real Options | Free Property Review', desc: 'The Boots & Justice stories are dramatized, but the options are real. See every path for your Northeast Florida property, free, in about 3 minutes.', url: '/stories' }, body, '/stories');
+}
+
 function sitemap() {
-  const urls = ['/', '/about-william', '/blog', '/property-solutions-guide', '/privacy-policy', '/terms-and-conditions', '/text-signup', ...problems.map(p => '/' + p.slug), ...POSTS.map(p => '/blog/' + p.slug)];
+  const urls = ['/', '/stories', '/about-william', '/blog','/property-solutions-guide', '/privacy-policy', '/terms-and-conditions', '/text-signup', ...problems.map(p => '/' + p.slug), ...POSTS.map(p => '/blog/' + p.slug)];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>`;
 }
 
-module.exports = { textSignup, bookPage, home, problemPage, about, blogIndex, blogPost, guide, legal, notFound, sitemap, problems, posts: () => POSTS, reloadPosts, md };
+module.exports = { textSignup, bookPage, home, stories, problemPage, about, blogIndex, blogPost, guide, legal, notFound, sitemap, problems, posts: () => POSTS, reloadPosts, md };

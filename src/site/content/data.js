@@ -43,7 +43,7 @@ const SOLVER = {
   timelines: ['ASAP (within 2 weeks)', '1–2 months', '3–6 months', 'No rush / just exploring']
 };
 
-const AREAS = ['Mandarin', 'Arlington', 'Southside', 'Westside', 'Northside', 'Orange Park', 'Atlantic Beach', 'Neptune Beach', 'Jacksonville Beach', 'St. Augustine', 'Fernandina Beach', 'Middleburg'];
+const AREAS = ['Mandarin', 'Arlington', 'Southside', 'Westside', 'Northside', 'Orange Park', 'Atlantic Beach', 'Neptune Beach', 'Jacksonville Beach', 'St. Augustine', 'St. Johns', 'Green Cove Springs', 'Fernandina Beach', 'Middleburg'];
 
 const DISCLOSURE = 'William Wallace is a licensed Florida real estate sales associate with Dalton Wade Realty, and a local investor. Any purchase by Free Property Review is a principal investment, not a brokerage service. Listing your property through William as your agent is a separate representation under Florida real estate license law. You are never obligated to use any particular service.';
 
