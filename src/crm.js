@@ -70,7 +70,8 @@ const DEFAULTS = {
   alertSms: true, alertEmail: true,
   transferCalls: true,
   days: [1, 2, 3, 4, 5, 6], start: '09:00', end: '18:00', slotMinutes: 30, minNoticeHours: 2, daysAhead: 7,
-  greeting: "Thanks for calling Free Property Review. This is Chad, William's AI assistant. I can help with any property problem — selling isn't your only option. What's going on with your property?",
+  voice: process.env.TWILIO_VOICE || 'Google.en-US-Chirp3-HD-Charon',
+  greeting: "Hi, thanks for calling Free Property Review, this is Chad, William's A I assistant. This call is transcribed so William can follow up. So, what's going on with the house?",
   knowledge: '',
   speedToLead: true,
   smsReady: false, // turn on once the carriers approve the texting campaign

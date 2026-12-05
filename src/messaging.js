@@ -83,7 +83,7 @@ function validTwilio(req) {
 }
 
 const twiml = inner => `<?xml version="1.0" encoding="UTF-8"?><Response>${inner}</Response>`;
-const say = text => `<Say voice="${esc(config.twilio.voice)}">${esc(text)}</Say>`;
+const say = text => `<Say voice="${esc(crm.settings().voice || config.twilio.voice)}">${esc(text)}</Say>`;
 
 // Phones William (used for Hot-lead alerts). url = TwiML Twilio fetches when he answers.
 async function callWilliam(url) {

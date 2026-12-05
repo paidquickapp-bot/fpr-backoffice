@@ -251,7 +251,6 @@ function publicRoutes(app) {
     if (!msg.validTwilio(req)) return res.status(403).send('Forbidden');
     res.type('text/xml');
     const from = crm.normPhone(req.body.From), sid = str(req.body.CallSid, 64);
-    if (from && from === crm.normPhone(config.twilio.from)) return res.send(msg.twiml('<Pause length="40"/><Hangup/>')); // our own voice-demo call
     const s = crm.settings();
     const { lead } = from ? crm.findOrCreate({ phone: from, origin: 'Call' }) : { lead: null };
     db.prepare('INSERT OR IGNORE INTO calls (sid, lead_id, from_number) VALUES (?,?,?)').run(sid, lead?.id || null, from);
@@ -259,7 +258,8 @@ function publicRoutes(app) {
       if (s.williamCell) return res.send(dialWilliam(req, 'Thanks for calling Free Property Review. Connecting you now.'));
       return res.send(msg.twiml(`${msg.say('Thanks for calling Free Property Review. Please leave your name, number and property address after the tone.')}<Record maxLength="120" action="${baseOf(req)}/api/twilio/voice/voicemail" />`));
     }
-    const greet = lead?.first ? `Hi ${lead.first}, thanks for calling Free Property Review back. This is Chad, William's AI assistant. This call is transcribed so William can follow up. How can I help?` : `${s.greeting} This call is transcribed so William can follow up.`;
+    const disclose = /transcrib|record/i.test(s.greeting) ? '' : ' This call is transcribed so William can follow up.';
+    const greet = lead?.first ? `Hi ${lead.first}, thanks for calling Free Property Review back, this is Chad, William's A I assistant. This call is transcribed so William can follow up. How can I help?` : `${s.greeting}${disclose}`;
     db.prepare('UPDATE calls SET history=? WHERE sid=?').run(JSON.stringify([{ role: 'assistant', content: greet }]), sid);
     res.send(msg.twiml(gather(greet, baseOf(req)) + `<Redirect method="POST">${baseOf(req)}/api/twilio/voice/turn</Redirect>`));
   });
@@ -365,6 +365,7 @@ function publicRoutes(app) {
 
 // ---------- back office API (signed-in only) ----------
 function privateRoutes(app) {
+  require('./voice-demo').privateRoutes(app, json);
   const LEAD_COLS = ['first', 'last', 'email', 'phone', 'address', 'city', 'state', 'zip', 'problem', 'stage', 'notes', 'value_est', 'mortgage_est', 'timeline', 'goal', 'condition', 'occupancy', 'source', 'dnc', 'ai_paused', 'consent_sms', 'score', 'heard_from', 'decision_makers', 'topic'];
   app.get('/api/crm/summary', (req, res) => ok(res, { ...crm.dashboard(), ai: ai.enabled(), sms: msg.smsMode(), email: config.resend.apiKey ? 'live' : 'simulated', siteUrl: config.siteUrl }));
 
@@ -479,7 +480,7 @@ function privateRoutes(app) {
     ok(res, { dealId: r.lastInsertRowid });
   });
 
-  app.get('/api/crm/settings', (req, res) => ok(res, { settings: crm.settings(), ai: ai.enabled(), sms: msg.smsMode(), twilioNumber: config.twilio.from, webhookBase: `${req.protocol}://${req.get('host')}`, slots: crm.spreadSlots(6) }));
+  app.get('/api/crm/settings', (req, res) => ok(res, { voices: require('./voice-demo').VOICES, settings: crm.settings(), ai: ai.enabled(), sms: msg.smsMode(), twilioNumber: config.twilio.from, webhookBase: `${req.protocol}://${req.get('host')}`, slots: crm.spreadSlots(6) }));
   app.post('/api/crm/settings', json, (req, res) => {
     const b = req.body || {};
     const p = {};
@@ -488,6 +489,7 @@ function privateRoutes(app) {
     if (b.williamCell !== undefined) p.williamCell = crm.normPhone(b.williamCell);
     if (b.start && /^\d\d:\d\d$/.test(b.start)) p.start = b.start;
     if (b.end && /^\d\d:\d\d$/.test(b.end)) p.end = b.end;
+    if (b.voice && require('./voice-demo').VOICES.some(x => x.id === b.voice)) p.voice = b.voice;
     for (const k of ['callMeStart', 'callMeEnd']) if (b[k] && /^\d\d:\d\d$/.test(b[k])) p[k] = b[k];
     if (Array.isArray(b.days)) p.days = b.days.map(Number).filter(d => d >= 0 && d <= 6);
     for (const k of ['slotMinutes', 'minNoticeHours', 'daysAhead']) if (b[k] !== undefined && Number(b[k]) > 0) p[k] = Math.min(240, Math.round(Number(b[k])));

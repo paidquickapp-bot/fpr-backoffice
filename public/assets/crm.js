@@ -206,6 +206,11 @@
           <div class="field"><label for="slm">Minutes per call</label><input type="number" id="slm" value="${s.slotMinutes}"></div><div class="field"><label for="mnh">Hours of notice</label><input type="number" id="mnh" value="${s.minNoticeHours}"></div><div class="field"><label for="dah">Days ahead</label><input type="number" id="dah" value="${s.daysAhead}"></div></div>
         <p class="note">Next open times: ${j.slots.map(x => esc(x.label)).join(' · ') || 'none'}</p>
       </div>
+      <div class="card"><h2>Chad's phone voice</h2>
+        <p class="note">Natural voices sound much less like a computer. Pick one, press "Call me" to hear it on your cell, then Save settings.</p>
+        <div class="fields"><div class="field"><label for="voice">Voice</label><select id="voice">${(j.voices || []).map(v => `<option value="${esc(v.id)}" ${v.id === s.voice ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></div></div>
+        <div class="row" style="margin-top:8px"><button class="btn btn-g" id="hearOne" type="button">Call me with this voice</button><button class="btn btn-g" id="hearAll" type="button">Call me with all the voices</button></div>
+      </div>
       <div class="card"><h2>What Chad says</h2>
         <div class="field"><label for="greet">Phone greeting</label><textarea id="greet">${esc(s.greeting)}</textarea></div>
         <div class="field" style="margin-top:10px"><label for="know">Extra things Chad should know</label><textarea id="know" rows="5" placeholder="e.g. I'm out of town Dec 20–27. We don't buy mobile homes. Mention our 7363 Wilder Ave project.">${esc(s.knowledge)}</textarea></div>
@@ -217,12 +222,15 @@
       <div class="row"><button class="btn btn-p btn-big" id="saveChad" type="button">Save settings</button></div>`;
     $('#fus').addEventListener('click', e => { const b = e.target.closest('[data-rmfu]'); if (b) b.closest('.fu').remove(); });
     $('#addFu').onclick = () => { $('#fus').insertAdjacentHTML('beforeend', fuRow({ day: 45, channel: 'sms', text: '' }, $('#fus').children.length)); };
+    const hear = async voice => { try { const r = await api('/api/crm/voice-sample', { method: 'POST', body: { voice } }); toast(r.ok ? 'Calling your cell now…' : (r.error || 'Could not call')); } catch (e) { toast(e.message); } };
+    $('#hearOne').onclick = () => hear($('#voice').value);
+    $('#hearAll').onclick = () => hear('');
     $('#saveChad').onclick = async () => {
       const b = {};
       view.querySelectorAll('[data-b]').forEach(x => b[x.dataset.b] = x.checked);
       b.williamCell = $('#cell').value; b.days = [...view.querySelectorAll('[data-day]')].filter(x => x.checked).map(x => +x.dataset.day);
       b.start = $('#hs').value; b.end = $('#he').value; b.callMeStart = $('#cms').value; b.callMeEnd = $('#cme').value; b.slotMinutes = $('#slm').value; b.minNoticeHours = $('#mnh').value; b.daysAhead = $('#dah').value;
-      b.greeting = $('#greet').value; b.knowledge = $('#know').value;
+      b.greeting = $('#greet').value; b.knowledge = $('#know').value; b.voice = $('#voice').value;
       b.followupSteps = [...view.querySelectorAll('.fu')].map(r => ({ day: r.querySelector('[data-f=day]').value, channel: r.querySelector('[data-f=channel]').value, subject: r.querySelector('[data-f=subject]').value, text: r.querySelector('[data-f=text]').value }));
       try { await api('/api/crm/settings', { method: 'POST', body: b }); toast('Saved'); chadView(); } catch (e) { toast(e.message); }
     };
