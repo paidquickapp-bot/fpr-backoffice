@@ -29,6 +29,7 @@ async function placeCall(key) {
 
 // Runs once per deploy if samples are missing (spaced out so the calls don't overlap).
 async function makeMissing() {
+  console.log(`Twilio settings: account SID ${config.twilio.sid ? 'set' : 'MISSING'}, auth token ${config.twilio.token ? 'set' : 'MISSING'}, phone number ${config.twilio.from ? 'set' : 'MISSING'}`);
   if (msg.smsMode() !== 'live' || !config.production) return;
   fs.mkdirSync(DIR, { recursive: true });
   const todo = Object.keys(VOICES).filter(k => !fs.existsSync(path.join(DIR, k + '.mp3')));
