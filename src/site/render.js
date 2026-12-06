@@ -202,11 +202,14 @@ function home() {
 
 <section class="sec alt"><div class="wrap">
   ${sectionHead('How It Works', 'From "I have a property problem" to "I know my options" in three simple steps.')}
-  <ol class="steps">
-    <li><span class="num">01</span><h3>Tell us what's going on</h3><p>Pick your property problem and answer a few quick questions about the house, your equity, and your goals. Takes about 3 minutes — no account, no obligation.</p></li>
-    <li><span class="num">02</span><h3>See your personalized options</h3><p>We match your situation against the five Free Property Review paths — Quick Cash Sale, Repair Funding, a Repair &amp; Profit Partnership, listing it on the MLS, or keeping your house — and show which ones fit.</p></li>
-    <li><span class="num">03</span><h3>Talk it through with William</h3><p>William reviews your numbers and reaches out to walk you through what each option pays. You choose what to do, on your timeline. If keeping the house is best, we'll say so.</p></li>
+  <div class="how-grid">
+  <ol class="steps steps-v">
+    <li data-fix="0.2"><span class="num">01</span><h3>Tell us what's going on</h3><p>Pick your property problem and answer a few quick questions about the house, your equity, and your goals. Takes about 3 minutes — no account, no obligation.</p></li>
+    <li data-fix="0.6"><span class="num">02</span><h3>See your personalized options</h3><p>We match your situation against the five Free Property Review paths — Quick Cash Sale, Repair Funding, a Repair &amp; Profit Partnership, listing it on the MLS, or keeping your house — and show which ones fit.</p></li>
+    <li data-fix="1"><span class="num">03</span><h3>Talk it through with William</h3><p>William reviews your numbers and reaches out to walk you through what each option pays. You choose what to do, on your timeline. If keeping the house is best, we'll say so.</p></li>
   </ol>
+  <figure class="house3d" role="img" aria-label="A 3D house that goes from run-down to fixed up as you read the steps"><figcaption>From problem property to fixed up. Drag to turn the house.</figcaption></figure>
+  </div>
   <div class="center">${cta()}</div>
 </div></section>
 
