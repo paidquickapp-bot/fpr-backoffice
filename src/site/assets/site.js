@@ -18,6 +18,34 @@
   var mb = $('.menu-btn'), nav = $('#mainnav');
   if (mb && nav) mb.addEventListener('click', function () { var o = nav.classList.toggle('open'); mb.setAttribute('aria-expanded', o); });
 
+  // ---------- 3D house in How It Works (loads only when it is about to scroll into view) ----------
+  var h3 = $('.house3d'), assetV = ((document.currentScript && document.currentScript.src) || '').split('?v=')[1] || '';
+  if (h3 && 'IntersectionObserver' in window) {
+    var steps = [].slice.call(document.querySelectorAll('.steps-v li[data-fix]'));
+    var io = new IntersectionObserver(function (es) {
+      if (!es[0].isIntersecting) return;
+      io.disconnect();
+      import('/site-assets/house3d.js?v=' + assetV).then(function (m) {
+        var api = m.mount(h3);
+        if (!api) return;
+        var level = function () {
+          var on = steps.filter(function (li) { return li.classList.contains('on'); });
+          return on.length ? Math.max.apply(null, on.map(function (li) { return +li.getAttribute('data-fix'); })) : 0;
+        };
+        var seen = new IntersectionObserver(function (list) {
+          list.forEach(function (e) { if (e.isIntersecting) e.target.classList.add('on'); });
+          api.set(level());
+        }, { rootMargin: '0px 0px -35% 0px' });
+        steps.forEach(function (li) {
+          seen.observe(li);
+          li.addEventListener('mouseenter', function () { api.set(+li.getAttribute('data-fix')); });
+          li.addEventListener('mouseleave', function () { api.set(level()); });
+        });
+      }).catch(function () {});
+    }, { rootMargin: '400px 0px' });
+    io.observe(h3.parentNode); // the figure itself stays hidden until the 3D scene is ready
+  }
+
   // ---------- where visitors come from (first and latest touch) ----------
   var q = new URLSearchParams(location.search);
   var now = { source: q.get('utm_source') || '', medium: q.get('utm_medium') || '', campaign: q.get('utm_campaign') || '', ref: document.referrer && document.referrer.indexOf(location.host) < 0 ? document.referrer : '', landing: location.pathname, at: new Date().toISOString() };
