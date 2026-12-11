@@ -63,6 +63,7 @@ function head({ title, desc, url, type = 'website', schema }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="msvalidate.01" content="881C0DE0D1DEB84B3567400CF116860F">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${SITE}${url}">
